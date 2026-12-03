@@ -194,7 +194,7 @@ define([
         that.update_audio(newaudio);
 
         // If we have a blob and we need to upload it, do so
-        if (that.savemedia & !using_customasr) {
+        if (that.savemedia){// & !that.using_customasr) { //TODO: remove later after you have saved on our on server
           that.uploader.uploadBlob(that.audio.blob, "audio/wav");
           var message = {};
           message.type = "mediasaved";
@@ -359,7 +359,7 @@ define([
 
     can_customasr: function () {
       log.debug("can_customasr");
-      return !!(this.customasrurl && this.speechtokentype === "customasr");
+      return (this.customasrurl && this.speechtokentype === "customasr");
     },
 
     update_currentprompt: function (newprompt) {
