@@ -50,16 +50,8 @@ require_login($course, false, $cm);
 $context = context_module::instance($cm->id);
 require_capability('mod/minilesson:itemedit', $context);
 
-// Load the slides CSS.
-switch ($minilesson->region) {
-    case 'ningxia':
-        // If Ningxia region, load CSS from different CDN.
-        $PAGE->requires->css(new moodle_url('https://cdn.bootcdn.net/ajax/libs/reveal.js/5.2.1/reveal.min.css'));
-        break;
-    default:
-        $PAGE->requires->css(new moodle_url('https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/reveal.min.css'));
-        break;
-}
+// Load the slides (reveal.js) CSS, which is now shipped with the plugin instead of loaded from a CDN.
+$PAGE->requires->css(new moodle_url('/mod/minilesson/item/slides/css/reveal.min.css'));
 
 
 // Set up the page object.
@@ -73,7 +65,7 @@ $PAGE->set_pagelayout('incourse');
 if ($itemid) {
     $item = $DB->get_record(constants::M_QTABLE, ['id' => $itemid, constants::M_MODNAME => $cm->instance], '*', MUST_EXIST);
     if (!$item) {
-        print_error('could not find item of id:' . $itemid);
+        throw new \moodle_exception('could not find item of id:' . $itemid);
     }
     $type = $item->type;
     $edit = true;
@@ -118,10 +110,11 @@ if ($action == 'confirmdelete') {
 // Get filechooser and html editor options.
 $editoroptions = \mod_minilesson\local\itemtype\item::fetch_editor_options($course, $context);
 $filemanageroptions = \mod_minilesson\local\itemtype\item::fetch_filemanager_options($course, 3);
+$itemtypename = utils::get_subitem_name($type);
 
 $itemformclass  = utils::fetch_itemform_classname($type);
 if (!$itemformclass) {
-    print_error('No item type specified');
+    throw new \moodle_exception('No item type specified');
     return 0;
 }
 $mform = new $itemformclass(
@@ -141,7 +134,7 @@ if ($mform->is_cancelled()) {
 // If we have data, then our job here is to save it and return to the quiz edit page.
 if ($data = $mform->get_data()) {
     require_sesskey();
-        $data->type = $type;
+    $data->type = $type;
 
     if ($edit) {
         $theitem = utils::fetch_item_from_itemrecord($data, $minilesson);
@@ -157,7 +150,7 @@ if ($data = $mform->get_data()) {
 
     $result = $theitem->update_insert_item();
     if ($result->error == true) {
-        print_error($result->message);
+        throw new \moodle_exception($result->message);
         redirect($redirecturl);
     } else {
         $theitem = $result->item;
@@ -231,6 +224,26 @@ if ($edit) {
         } else {
             $data->addtextarea = 0;
         }
+        // Reading passage.
+        if (!empty($data->{constants::READINGPASSAGE})) {
+            $edoptions = constants::ITEMTEXTAREA_EDOPTIONS;
+            $edoptions['context'] = $context;
+            $data->{constants::READINGPASSAGE . 'format'} = FORMAT_HTML;
+            $data->{constants::READINGPASSAGE} = utils::readingpassage_html($data->{constants::READINGPASSAGE});
+            $data = file_prepare_standard_editor(
+                $data,
+                constants::READINGPASSAGE,
+                $edoptions,
+                $context,
+                constants::M_COMPONENT,
+                constants::TEXTQUESTION_FILEAREA,
+                $data->itemid
+            );
+            $data = utils::unpack_readingpassageopts($data);
+            $data->addreadingpassage = 1;
+        } else {
+            $data->addreadingpassage = 0;
+        }
         // TTS Dialog.
         if (!empty($data->{constants::TTSDIALOG})) {
             $data->addttsdialog = 1;
@@ -294,6 +307,7 @@ if ($edit) {
         'addiframe' => $data->addiframe,
         'addttsaudio' => $data->addttsaudio,
         'addtextarea' => $data->addtextarea,
+        'addreadingpassage' => $data->addreadingpassage,
         'addyoutubeclip' => $data->addyoutubeclip,
         'addttsdialog' => $data->addttsdialog,
         'addttspassage' => $data->addttspassage,
@@ -357,6 +371,7 @@ if ($edit) {
             'addiframe' => 0,
             'addttsaudio' => 0,
             'addtextarea' => 0,
+            'addreadingpassage' => 0,
             'addyoutubeclip' => 0,
             'addttsdialog' => 0,
             'addttspassage' => 0];
@@ -369,14 +384,14 @@ if ($edit) {
 
     $mform->set_data($data);
     $PAGE->navbar->add(get_string('edit'), new moodle_url('/mod/minilesson/rsquestion/rsquestions.php', ['id' => $id]));
-    $PAGE->navbar->add(get_string('editingitem', constants::M_COMPONENT, get_string($mform->type, constants::M_COMPONENT)));
+    $PAGE->navbar->add(get_string('editingitem', constants::M_COMPONENT, $itemtypename));
     $renderer = $PAGE->get_renderer('mod_minilesson');
     $mode = 'rsquestions';
     echo $renderer->header($minilesson, $cm, $mode, null, get_string('edit', constants::M_COMPONENT));
 if ($edit) {
-       echo $renderer->heading(get_string('editingitem', constants::M_COMPONENT, get_string($mform->type, constants::M_COMPONENT)));
+    echo $renderer->heading(get_string('editingitem', constants::M_COMPONENT, $itemtypename));
 } else {
-    echo $renderer->heading(get_string('addingitem', constants::M_COMPONENT, get_string($mform->type, constants::M_COMPONENT)));
+    echo $renderer->heading(get_string('addingitem', constants::M_COMPONENT, $itemtypename));
 }
     $mform->display();
     echo $renderer->footer();

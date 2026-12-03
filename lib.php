@@ -32,7 +32,6 @@
 use mod_minilesson\aigen_contextform;
 use mod_minilesson\constants;
 use mod_minilesson\local\formelement\ttsaudio;
-use mod_minilesson\local\itemtype\item_audiochat;
 use mod_minilesson\translate_form;
 use mod_minilesson\utils;
 
@@ -74,8 +73,8 @@ function minilesson_supports($feature)
             } else {
                 return null;
             }
-            // FEATURE_MOD_OTHERPURPOSE  - wont be defined for < 5.1. so we hard code it.
-            // If it is defined then interactivecontent  and assessment will also be  defined.
+        // FEATURE_MOD_OTHERPURPOSE  - wont be defined for < 5.1. so we hard code it.
+        // If it is defined then interactivecontent  and assessment will also be  defined.
         case "mod_otherpurpose":
             return "assessment";
 
@@ -195,8 +194,11 @@ function minilesson_reset_userdata($data)
             minilesson_reset_gradebook($data->courseid);
         }
 
-        $status[] = ['component' => $componentstr,
-        'item' => get_string('deletealluserdata', constants::M_COMPONENT), 'error' => false];
+        $status[] = [
+            'component' => $componentstr,
+            'item' => get_string('deletealluserdata', constants::M_COMPONENT),
+            'error' => false
+        ];
     }
 
     // Updating dates - shift may be negative too.
@@ -599,6 +601,17 @@ function minilesson_delete_instance($id)
     }
 
     // Delete any dependent records here #.
+    $DB->delete_records(constants::M_ATTEMPTSTABLE, ['moduleid' => $minilesson->id]);
+    $DB->delete_records(constants::M_QTABLE, ['minilesson' => $minilesson->id]);
+    $DB->delete_records(constants::M_TEMPL_USAGES_TABLE, ['minilessonid' => $minilesson->id]);
+    $DB->delete_records(constants::M_MEDIA_CACHE_TABLE, ['minilesson' => $minilesson->id]);
+
+    // Chat agent conversations are keyed by course module, not by instance, because that is what
+    // the chat agent pins its writes to. The module row still exists at this point - core removes it
+    // after this function returns - so it can still be looked up.
+    if ($cm = get_coursemodule_from_instance(constants::M_MODNAME, $minilesson->id)) {
+        \mod_minilesson\local\chatagent\conversation_store::delete_where(['cmid' => $cm->id]);
+    }
 
     $DB->delete_records(constants::M_TABLE, ['id' => $minilesson->id]);
 
@@ -842,16 +855,35 @@ function minilesson_pluginfile($course, $cm, $context, $filearea, array $args, $
                 return false;
             }
         }
+        // A single item export carries the item id in the url, eg /exportitem/{itemid}/item.json.
+        $issingleitem = $filearea === 'exportitem';
+        if ($issingleitem) {
+            // MUST_EXIST and the lesson id together stop an item from another lesson being exported here.
+            $item = $DB->get_record(
+                constants::M_QTABLE,
+                ['id' => $itemid, 'minilesson' => $moduleinstance->id],
+                'id, name',
+                MUST_EXIST
+            );
+        }
+
         // Make a nice filename.
         $cleanfilename = strip_tags(format_string($name));
         if ($istranslate) {
             $cleanfilename .= '_' . $tolang;
         }
+        if ($issingleitem) {
+            $cleanfilename .= '-' . strip_tags(format_string($item->name));
+        }
 
         $filename = clean_filename($cleanfilename . '.json');
         $filename = preg_replace('/\s+/', '_', $filename);
         $theimport = new \mod_minilesson\import($moduleinstance, $context, $course, $cm);
-        if ($istranslate) {
+        // Items with media carry it as base64 in the JSON, which can be large.
+        raise_memory_limit(MEMORY_HUGE);
+        if ($issingleitem) {
+            $jsondata = $theimport->export_single_item($item->id);
+        } else if ($istranslate) {
             $jsondata = $theimport->translate_and_export_items($fromlang, $tolang);
         } else {
             $jsondata = $theimport->export_items();
@@ -897,6 +929,7 @@ function minilesson_output_fragment_preview($args)
     global $DB, $PAGE;
     $args = (object) $args;
     $context = $args->context;
+    require_capability('mod/minilesson:itemview', $context);
 
     $cm = get_coursemodule_from_id('minilesson', $context->instanceid, 0, false, MUST_EXIST);
     $course = $DB->get_record('course', ['id' => $cm->course], '*', MUST_EXIST);
@@ -907,6 +940,27 @@ function minilesson_output_fragment_preview($args)
     $ret = $renderer->show_quiz_preview($comptest, $args->itemid);
     $ret .= $renderer->fetch_activity_amd($comptest, $cm, $moduleinstance, $args->itemid);
     return $ret;
+}
+
+/**
+ * Outputs the lesson's item list, for the chat agent page to refresh after the assistant
+ * changes something.
+ *
+ * @param array $args
+ * @return string
+ */
+function minilesson_output_fragment_chatagent_items($args)
+{
+    global $DB, $PAGE;
+
+    $args = (object) $args;
+    $context = $args->context;
+    $cm = get_coursemodule_from_id(constants::M_MODNAME, $context->instanceid, 0, false, MUST_EXIST);
+    require_capability('mod/minilesson:canuseaigen', $context);
+
+    $items = $DB->get_records(constants::M_QTABLE, ['minilesson' => $cm->instance], 'itemorder');
+    $renderer = $PAGE->get_renderer(constants::M_COMPONENT);
+    return $renderer->chatagent_item_list($items, $cm);
 }
 
 /**
@@ -921,6 +975,7 @@ function minilesson_output_fragment_mform($args)
 
     $args = (object) $args;
     $context = $args->context;
+    require_capability('mod/minilesson:itemedit', $context);
     $formname = $args->formname;
     $mform = null;
     $o = '';
@@ -1002,6 +1057,26 @@ function minilesson_output_fragment_mform($args)
                 } else {
                     $data->addtextarea = 0;
                 }
+                // Reading passage.
+                if (!empty($data->{constants::READINGPASSAGE})) {
+                    $edoptions = constants::ITEMTEXTAREA_EDOPTIONS;
+                    $edoptions['context'] = $context;
+                    $data->{constants::READINGPASSAGE . 'format'} = FORMAT_HTML;
+                    $data->{constants::READINGPASSAGE} = utils::readingpassage_html($data->{constants::READINGPASSAGE});
+                    $data = file_prepare_standard_editor(
+                        $data,
+                        constants::READINGPASSAGE,
+                        $edoptions,
+                        $context,
+                        constants::M_COMPONENT,
+                        constants::TEXTQUESTION_FILEAREA,
+                        $data->itemid
+                    );
+                    $data = utils::unpack_readingpassageopts($data);
+                    $data->addreadingpassage = 1;
+                } else {
+                    $data->addreadingpassage = 0;
+                }
                 if (!empty($data->{constants::TTSDIALOG})) {
                     $data->addttsdialog = 1;
                     // Expand opts.
@@ -1035,6 +1110,7 @@ function minilesson_output_fragment_mform($args)
                     'addiframe' => $data->addiframe,
                     'addttsaudio' => $data->addttsaudio,
                     'addtextarea' => $data->addtextarea,
+                    'addreadingpassage' => $data->addreadingpassage,
                     'addyoutubeclip' => $data->addyoutubeclip,
                     'addttsdialog' => $data->addttsdialog,
                     'addttspassage' => $data->addttspassage,
@@ -1046,7 +1122,7 @@ function minilesson_output_fragment_mform($args)
 
     $itemformclass = utils::fetch_itemform_classname($formname);
     if (!$itemformclass) {
-        print_error('No item type specified');
+        throw new \moodle_exception('No item type specified');
         return 0;
     }
     $mform = new $itemformclass(
@@ -1123,12 +1199,28 @@ function mod_minilesson_get_fontawesome_icon_map()
  */
 function mod_minilesson_cm_info_dynamic(cm_info $cm)
 {
-    global $USER, $DB;
+    $starttime = 0;
+    if (mod_minilesson_perf_enabled()) {
+        $starttime = microtime(true);
+        mod_minilesson_perf_accumulate('cm_info_dynamic_calls', 1);
+    }
 
-    $moduleinstance = $DB->get_record('minilesson', ['id' => $cm->instance], '*', MUST_EXIST);
-    if (method_exists($cm, 'override_customdata')) {
-        $cm->override_customdata('duedate', $moduleinstance->viewend);
-        $cm->override_customdata('allowsubmissionsfromdate', $moduleinstance->viewstart);
+    if (!method_exists($cm, 'override_customdata')) {
+        if ($starttime) {
+            mod_minilesson_perf_accumulate('cm_info_dynamic_time_ms', (microtime(true) - $starttime) * 1000);
+        }
+        return;
+    }
+
+    if (isset($cm->customdata['duedate'])) {
+        $cm->override_customdata('duedate', (int)$cm->customdata['duedate']);
+    }
+    if (isset($cm->customdata['allowsubmissionsfromdate'])) {
+        $cm->override_customdata('allowsubmissionsfromdate', (int)$cm->customdata['allowsubmissionsfromdate']);
+    }
+
+    if ($starttime) {
+        mod_minilesson_perf_accumulate('cm_info_dynamic_time_ms', (microtime(true) - $starttime) * 1000);
     }
 }
 /**
@@ -1142,7 +1234,16 @@ function minilesson_get_coursemodule_info($coursemodule)
 {
     global $DB;
 
+    $starttime = 0;
+    if (mod_minilesson_perf_enabled()) {
+        $starttime = microtime(true);
+        mod_minilesson_perf_accumulate('get_coursemodule_info_calls', 1);
+    }
+
     if (!$moduleinstance = $DB->get_record('minilesson', ['id' => $coursemodule->instance], '*')) {
+        if ($starttime) {
+            mod_minilesson_perf_accumulate('get_coursemodule_info_time_ms', (microtime(true) - $starttime) * 1000);
+        }
         return false;
     }
     $result = new cached_cm_info();
@@ -1161,7 +1262,50 @@ function minilesson_get_coursemodule_info($coursemodule)
 
     $result->customdata['duedate'] = $moduleinstance->viewend;
     $result->customdata['allowsubmissionsfromdate'] = $moduleinstance->viewstart;
+
+    if ($starttime) {
+        mod_minilesson_perf_accumulate('get_coursemodule_info_time_ms', (microtime(true) - $starttime) * 1000);
+    }
+
     return $result;
+}
+
+function mod_minilesson_perf_enabled(): bool
+{
+    global $CFG;
+    return !empty($CFG->minilesson_perflog);
+}
+
+function mod_minilesson_perf_accumulate(string $key, float $value): void
+{
+    static $metrics = [];
+    static $registered = false;
+
+    $metrics[$key] = ($metrics[$key] ?? 0) + $value;
+
+    if ($registered) {
+        return;
+    }
+
+    $registered = true;
+
+    register_shutdown_function(function () use (&$metrics) {
+        if (empty($metrics)) {
+            return;
+        }
+
+        $summary = [
+            'request' => $_SERVER['REQUEST_METHOD'] . ' ' . ($_SERVER['REQUEST_URI'] ?? ''),
+            'script' => $_SERVER['SCRIPT_NAME'] ?? '',
+            'sapi' => PHP_SAPI,
+            'userid' => $GLOBALS['USER']->id ?? 0,
+            'metrics' => array_map(function ($v) {
+                return round($v, 3);
+            }, $metrics),
+        ];
+
+        error_log('mod_minilesson_perf ' . json_encode($summary));
+    });
 }
 
 /**
@@ -1174,6 +1318,7 @@ function minilesson_output_fragment_ttsaudioelement($args)
 {
     $formdata = [];
     $args = (object) $args;
+    require_capability('mod/minilesson:itemedit', $args->context);
     parse_str($args->formdata, $formdata);
     $options = json_decode($args->options, true);
 
@@ -1227,6 +1372,7 @@ function minilesson_output_fragment_aigen_contextform($args)
 function mod_minilesson_output_fragment_ai_prompt($args)
 {
     $args = (object) $args;
+    require_capability('mod/minilesson:itemedit', $args->context);
 
     $promptid = (int) $args->promptid;
     $prompttype = (string) $args->prompttype;
@@ -1236,54 +1382,44 @@ function mod_minilesson_output_fragment_ai_prompt($args)
 }
 
 /**
- * Renders preview slides from markdown input
+ * Renders an item type's preview of unsaved authoring form data.
  *
+ * The item type does the rendering (see item::render_preview()), so this stays generic and any
+ * item type can offer a preview without lib.php knowing anything about it.
+ *
+ * @param array $args Must carry 'itemtype' and the serialised 'formdata'.
+ * @return string HTML fragment
+ */
+function minilesson_output_fragment_preview_item($args)
+{
+    global $CFG;
+    require_capability('mod/minilesson:itemedit', $args['context']);
+    require_once($CFG->libdir . '/externallib.php');
+    $args = (object) $args;
+
+    $itemtypeclass = \mod_minilesson\utils::fetch_itemtype_classname($args->itemtype ?? '');
+    if (!$itemtypeclass) {
+        return '';
+    }
+
+    $formdata = [];
+    parse_str($args->formdata, $formdata);
+    return $itemtypeclass::render_preview($formdata);
+}
+
+/**
+ * Renders preview slides from markdown input.
+ *
+ * @deprecated Use the generic 'preview_item' fragment instead. Kept so that any cached or third
+ * party caller of the old fragment name keeps working.
  * @param array $args
  * @return string HTML fragment
  */
 function minilesson_output_fragment_preview_slides($args)
 {
-    global $CFG, $OUTPUT;
-    require_once($CFG->libdir . '/externallib.php');
-    $formdata = [];
-    $args = (object) $args;
-    parse_str($args->formdata, $formdata);
-
-    $imageserveurl = moodle_url::make_draftfile_url(
-        $formdata[constants::FILEANSWER . '1'],
-        '/',
-        '{filename}'
-    );
-
-    $testitem = new stdClass();
-    $testitem->inajax = AJAX_SCRIPT;
-    $testitem->slidesmarkdown = preg_replace_callback(
-        '/!\[[^\]]*\]\((?<filename>.*?)(?=\"|\))(?<optionalpart>\".*\")?\)/',
-        function ($matches) use ($imageserveurl) {
-            $filename = trim($matches['filename']);
-
-            // Skip if it's already a full URL (http/https).
-            if (preg_match('/^https?:\/\//', $filename)) {
-                return $matches[0];
-            }
-
-            // Add base path (and escape spaces if needed).
-            $newsrc = str_replace('{filename}', rawurlencode($filename), urldecode($imageserveurl));
-
-            // Replace only the filename part.
-            return str_replace($filename, $newsrc, $matches[0]);
-        },
-        $formdata[constants::SLIDES_MARKDOWN]
-    );
-
-    $testitem->selectedtheme = $formdata[constants::SLIDETHEME];
-    $testitem->selectedfontsize = $formdata[constants::SLIDEFONTSIZE];
-
-    // Standardize markdown output, applying layout formatting, before rendering the preview template.
-    $testitem->slidesmarkdown = \mod_minilesson\local\itemtype\item_slides::sanitize_markdown($testitem->slidesmarkdown);
-    $testitem->slidesmarkdown = \mod_minilesson\local\itemtype\item_slides::process_layout_markdown($testitem->slidesmarkdown);
-
-    return $OUTPUT->render_from_template(constants::M_COMPONENT . '/slidesinner', $testitem);
+    $args = (array) $args;
+    $args['itemtype'] = \mod_minilesson\constants::TYPE_SLIDES;
+    return minilesson_output_fragment_preview_item($args);
 }
 
 /**
@@ -1304,23 +1440,29 @@ function minilesson_output_fragment_templates($args)
 }
 
 /**
- * Fetches a student's submission in a previous freeewriting or freespeaking in the current attempt
- * for passing into an audiochat session. This must be done via AJAX because its not available until
- * after the attempt has started.
- * @param array $args
- * @return stdClass|null
+ * Declares mod_minilesson's protected resource (mcp.php) to the shared local_oauthmcp
+ * authorization server, if it is installed. Discovered via Moodle's get_plugins_with_function()
+ * mechanism (see \local_oauthmcp\oauth\registry for the declaration contract), so this has no
+ * effect and no error if local_oauthmcp is absent - MCP still works via static tokens either way.
+ *
+ * The "access token" local_oauthmcp mints via mintcallback is just a real aigenservice web
+ * service token (see facade::mint_or_reuse_token()), so mcp.php/aigen_rest.php's own
+ * request-time auth path needs no knowledge of OAuth at all.
+ *
+ * @return array
  */
-function minilesson_output_fragment_audiochat_fetchstudentsubmission($args)
-{
-    global $DB;
-    $args = (object) $args;
-    $cm = $DB->get_record('course_modules', ['id' => $args->context->instanceid], '*', MUST_EXIST);
-    $minilesson = $DB->get_record(constants::M_TABLE, ['id' => $cm->instance], '*', MUST_EXIST);
-    $itemrecord = $DB->get_record(constants::M_QTABLE, ['id' => $args->itemid]);
-
-    $theaudiochat = new item_audiochat($itemrecord, $minilesson, $args->context);
-    $studentsubmission = $theaudiochat->fetch_student_submission();
-    return $studentsubmission;
+function mod_minilesson_mcp_oauth_resources(): array {
+    global $CFG;
+    return [
+        [
+            'resource' => $CFG->wwwroot . '/mod/minilesson/mcp.php',
+            'scope' => 'aigen',
+            'capability' => 'mod/minilesson:usemcp',
+            'mintcallback' => [\mod_minilesson\local\aigen\facade::class, 'mint_or_reuse_token'],
+            'revokecallback' => [\mod_minilesson\local\aigen\facade::class, 'revoke_tokens'],
+            'description' => get_string('oauthresourcedescription', constants::M_COMPONENT),
+        ],
+    ];
 }
 
 /**

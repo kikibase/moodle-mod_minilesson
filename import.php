@@ -37,6 +37,7 @@ $action = optional_param('action', null, PARAM_ALPHA);
 $iid = optional_param('iid', '', PARAM_INT);
 $fromlang = optional_param('fromlang', '', PARAM_TEXT);
 $tolang = optional_param('tolang', '', PARAM_TEXT);
+$confirmdraft = optional_param('confirmdraft', 0, PARAM_INT);
 
 
 if ($cmid) {
@@ -48,7 +49,7 @@ if ($cmid) {
     $course = $DB->get_record('course', ['id' => $moduleinstance->course], '*', MUST_EXIST);
     $cm = get_coursemodule_from_instance('minilesson', $moduleinstance->id, $course->id, false, MUST_EXIST);
 } else {
-    print_error('You must specify a course_module ID or an instance ID');
+    throw new \moodle_exception('You must specify a course_module ID or an instance ID');
 }
 
 
@@ -78,8 +79,18 @@ if ($config->enablesetuptab) {
 
 $renderer = $PAGE->get_renderer(constants::M_COMPONENT);
 $form = new baseimportform($formurl->out(false), ['leftover_rows' => $leftoverrows]);
+$results = null;
 
-if ($data = $form->get_data()) {
+if ($confirmdraft && confirm_sesskey()) {
+    // The user chose to import items that did not pass the content checks. They were kept in a draft.
+    $theimport = new \mod_minilesson\import($moduleinstance, $modulecontext, $course, $cm);
+    raise_memory_limit(MEMORY_HUGE);
+    if (!$theimport->load_from_draft($confirmdraft)) {
+        redirect($baseurl, get_string('importexpired', constants::M_COMPONENT), null, \core\output\notification::NOTIFY_ERROR);
+    }
+    $theimport->set_skip_content_checks(true);
+    $results = $theimport->import_process();
+} else if ($data = $form->get_data()) {
     $errormessage = '';
     $shouldtranslate = !empty($data->dotranslate);
     $importfromlang = trim((string)($data->fromlang ?? ''));
@@ -126,14 +137,94 @@ if ($data = $form->get_data()) {
     }
 
 
+    // If the file could not be parsed at all, go back to the import page and say why.
+    if (!empty($errormessage)) {
+        redirect($baseurl, $errormessage, null, \core\output\notification::NOTIFY_ERROR);
+    }
+
+    // Items that fail only their content checks can still be imported, but ask first. The checks are
+    // strict for the AI that composes lessons, and the user may not be able to fix someone else's file.
+    $problems = $theimport->find_content_problems();
+    if (!empty($problems)) {
+        $draftitemid = $theimport->save_to_draft();
+        echo $renderer->header($moduleinstance, $cm, $mode, null, get_string('importing', constants::M_COMPONENT));
+        echo $renderer->heading($pagetitle);
+        echo $OUTPUT->notification(
+            get_string('importcontentproblems', constants::M_COMPONENT, count($problems)),
+            \core\output\notification::NOTIFY_WARNING
+        );
+        echo $renderer->import_failures($problems, get_string('importcontentproblemsheading', constants::M_COMPONENT));
+        echo $OUTPUT->single_button(
+            new moodle_url($baseurl, ['confirmdraft' => $draftitemid]),
+            get_string('importanyway', constants::M_COMPONENT),
+            'post',
+            ['type' => 'primary']
+        );
+        echo $renderer->back_to_import_button($cm);
+        echo $renderer->footer();
+        die;
+    }
+
+    $results = $theimport->import_process();
+}
+
+if ($results) {
+    if ($results->total === 0) {
+        redirect(
+            $baseurl,
+            get_string('importnoitems', constants::M_COMPONENT),
+            null,
+            \core\output\notification::NOTIFY_WARNING
+        );
+    }
+
+    // On complete success, send the user to the lesson items page, or list the items to check.
+    if ($results->failed === 0) {
+        $itemsurl = new moodle_url('/mod/minilesson/rsquestion/rsquestions.php', ['id' => $cm->id]);
+        if (empty($results->warnings)) {
+            redirect(
+                $itemsurl,
+                get_string('importcompleted', constants::M_COMPONENT, $results->imported),
+                null,
+                \core\output\notification::NOTIFY_SUCCESS
+            );
+        }
+
+        // Everything was imported, but some items have problems to check, so list them.
+        echo $renderer->header($moduleinstance, $cm, $mode, null, get_string('importing', constants::M_COMPONENT));
+        echo $renderer->heading($pagetitle);
+        echo $OUTPUT->notification(
+            get_string(
+                'importcompletedwithwarnings',
+                constants::M_COMPONENT,
+                ['imported' => $results->imported, 'warned' => count($results->warnings)]
+            ),
+            \core\output\notification::NOTIFY_WARNING
+        );
+        echo $renderer->import_failures($results->warnings, get_string('importwarningsheading', constants::M_COMPONENT));
+        echo $renderer->back_to_items_button($cm);
+        echo $renderer->back_to_import_button($cm);
+        echo $renderer->footer();
+        die;
+    }
+
+    // Some items failed to import, so show the counts and a table of failures.
     echo $renderer->header($moduleinstance, $cm, $mode, null, get_string('importing', constants::M_COMPONENT));
     echo $renderer->heading($pagetitle);
-    echo $renderer->box(get_string('importresults', constants::M_COMPONENT), 'generalbox minilesson_importintro', 'intro');
-    if (empty($errormessage)) {
-        $theimport->import_process();
-    } else {
-        echo $renderer->box($errormessage, 'generalbox minilesson_importintro', 'intro');
+    $partialmessage = get_string(
+        'importpartial',
+        constants::M_COMPONENT,
+        ['imported' => $results->imported, 'total' => $results->total]
+    );
+    echo $OUTPUT->notification($partialmessage, \core\output\notification::NOTIFY_WARNING);
+    echo $renderer->import_failures($results->errors);
+    if (!empty($results->warnings)) {
+        echo $renderer->import_failures(
+            $results->warnings,
+            get_string('importwarningsheading', constants::M_COMPONENT)
+        );
     }
+    echo $renderer->back_to_items_button($cm);
     echo $renderer->back_to_import_button($cm);
     echo $renderer->footer();
     die;

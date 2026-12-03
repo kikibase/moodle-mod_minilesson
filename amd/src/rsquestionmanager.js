@@ -2,8 +2,8 @@
 define(
     ['jquery', 'core/log','core/templates','mod_minilesson/definitions','mod_minilesson/modalformhelper',
         'mod_minilesson/modaldeletehelper','mod_minilesson/moveitemhelper','mod_minilesson/modalpreviewhelper',
-        'mod_minilesson/duplicateitemhelper','mod_minilesson/datatables', 'core/modal_factory', 'core/modal_events'],
-    function ($,  log, templates, def, mfh, mdh, mih, mph,dplh, datatables, ModalFactory, ModalEvents) {
+        'mod_minilesson/duplicateitemhelper','mod_minilesson/datatables', 'core/modal_cancel', 'core/modal_events'],
+    function ($,  log, templates, def, mfh, mdh, mih, mph,dplh, datatables, ModalCancel, ModalEvents) {
 
         "use strict"; // jshint ;_;
 
@@ -24,6 +24,7 @@ define(
                 dd.modaleditform = props.modaleditform;
                 dd.cmid = props.cmid;
                 dd.wwwroot = props.wwwroot;
+                dd.canexport = props.canexport;
 
                 //fetch lesson items from hidden input
                 var datatag = $('#' + props.lessonitems);
@@ -51,7 +52,7 @@ define(
                 var dd = this;
                 dd.rowIds = [];
 
-                dd.controls.questionstable.rows().every(function ( rowindex, tableLoop, rowLoop ) {
+                dd.controls.questionstable.rows().every(function ( rowindex ) {
                     var itemorder = dd.controls.questionstable.cell({row:rowindex, column:1}).data();
                     dd.rowIds[itemorder] = rowindex;
                 });
@@ -140,8 +141,9 @@ define(
                     item.index = dd.controls.questionstable.data().length + 1;
                     item.up = {'key': 't/up','component': 'moodle','title': 'up'};
                     item.down = {'key': 't/down','component': 'moodle','title': 'down'};
+                    item.canexport = dd.canexport;
                     templates.render('mod_minilesson/itemlistitem',item).then(
-                        function (html,js) {
+                        function (html) {
                             //add row move to the last page so we can see the new row if its off page
                             dd.controls.questionstable.row.add($(html)[0]).page('last').draw(false);
                             dd.collate_rowids();
@@ -163,8 +165,9 @@ define(
                     item.index = dd.controls.questionstable.data().length + 1;
                     item.up = {'key': 't/up','component': 'moodle','title': 'up'};
                     item.down = {'key': 't/down','component': 'moodle','title': 'down'};
+                    item.canexport = dd.canexport;
                     templates.render('mod_minilesson/itemlistitem',item).then(
-                        function (html,js) {
+                        function (html) {
                             //add row move to the last page so we can see the new row if its off page
                             dd.controls.questionstable.row.add($(html)[0]).page('last').draw(false);
                             dd.collate_rowids();
@@ -188,26 +191,22 @@ define(
                         dd.controls.questionscontainer.hide();
                     }
                 };
-                var after_questionpreview = function (itemid) {
+                var after_questionpreview = function () {
                     log.debug('after preview');
-                    //we want to remove the question from DOM ... its still there and on subsequent shows, id will match on 2 elements and question will fail to unhide
+                    //we want to remove the question from DOM ... its still there and on subsequent
+                    //shows, id will match on 2 elements and question will fail to unhide
                     $('#mod_minilesson_quiz_cont').remove();
                 };
 
             //register ajax modal handler
-                var editcallback = function (item, itemid) {
-                    console.log(item);};
-                var deletecallback = function (itemid) {
-                    console.log(itemid);};
-                var addcallback = function (itemid) {
-                    console.log(itemid);};
                 if (dd.modaleditform) {
                     mfh.init('.' + def.component + '_addlink', dd.contextid, after_questionadd);
                     //edit form helper
                     mfh.init('.' + def.itemrow + '_editlink', dd.contextid, after_questionedit);
                 } else {
                     $('.mod_minilesson_qpanel').on('click','.' + def.itemrow + '_editlink',function () {
-                        var editurl = dd.wwwroot + '/mod/minilesson/rsquestion/managersquestions.php?id=' + dd.cmid + '&itemid=' + $(this).data('id');
+                        var editurl = dd.wwwroot + '/mod/minilesson/rsquestion/managersquestions.php?id='
+                            + dd.cmid + '&itemid=' + $(this).data('id');
                         log.debug('editurl ' + editurl);
                         window.location.href = editurl;
                         return false;
@@ -221,6 +220,12 @@ define(
                 mph.init('.' + def.itemrow + '_previewlink', dd.contextid, after_questionpreview);
             //duplicate item helper
                 dplh.init('.' + def.itemrow + '_duplicatelink', dd.contextid, after_questionduplicate);
+            //export item: pluginfile sends the JSON as a download, so the page stays put
+                $('.mod_minilesson_qpanel').on('click', '.' + def.itemrow + '_exportlink', function (e) {
+                    e.preventDefault();
+                    window.location.href = dd.wwwroot + '/pluginfile.php/' + dd.contextid
+                        + '/mod_minilesson/exportitem/' + $(this).data('id') + '/item.json';
+                });
             },
 
             modalshow: function () {
@@ -229,8 +234,7 @@ define(
                     lessonitems: dd.lessonitems,
                 };
                 $('#additembtn').on('click', function () {
-                    ModalFactory.create({
-                        type: ModalFactory.types.CANCEL,
+                    ModalCancel.create({
                         body: templates.render('mod_minilesson/lessonitem', context),
                         }).then(function (modal) {
                             dd.modal = modal;
@@ -284,7 +288,7 @@ define(
                             });
 
                             // If they click the add button , lets turn it into a spinner
-                            modalRoot.on('click', 'a.addbtn', function (e) {
+                            modalRoot.on('click', 'a.addbtn', function () {
 
                                 const addbtn = $(this);
                                 if (addbtn.hasClass('ml_loading')) {

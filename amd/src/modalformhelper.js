@@ -3,20 +3,19 @@
  *
  * @module     mod_minilesson/modalformhelper
  * @class      modalformhelper
- * @package    mod_minilesson
  * @copyright  2020 Justin Hunt <poodllsupport@moodle.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 define(
-    ['jquery', 'core/log','core/str', 'core/modal_factory', 'core/modal_events', 'core/fragment', 'core/ajax', 'core/yui'],
-    function ($, log,Str, ModalFactory, ModalEvents, Fragment, Ajax, Y) {
+    ['jquery', 'core/log','core/str', 'core/modal_save_cancel', 'core/modal_events', 'core/fragment',
+        'core/ajax', 'core_form/changechecker'],
+    function ($, log,Str, ModalSaveCancel, ModalEvents, Fragment, Ajax, FormChangeChecker) {
 
         /**
          * Constructor
          *
          * @param {String} selector used to find triggers for the new group modal.
          * @param {int} contextid
-         * @param {String} formname The key/name of the form for this instance
          * @param {Object} callback The function to call after successful deletion (for UI updates)
          *
          * Each call to init gets it's own instance of this class.
@@ -65,7 +64,6 @@ define(
          * @return {Promise}
          */
         TheForm.prototype.preinit = function (selector) {
-            var triggers = $(selector);
             var dd = this;
 
             $('body').on('click',selector,function (e) {
@@ -75,8 +73,7 @@ define(
                 dd.itemid = $(this).data('id');
                 dd.formname = $(this).data('qtype');
 
-                ModalFactory.create({
-                    type: ModalFactory.types.SAVE_CANCEL,
+                ModalSaveCancel.create({
                     title: dd.formtitle,
                     body: dd.getBody({})
                 }).then(function (modal) {
@@ -116,6 +113,7 @@ define(
 
         /**
          * @method getBody
+         * @param {Object} formdata The form data to seed the modal body with.
          * @private
          * @return {Promise}
          */
@@ -131,6 +129,8 @@ define(
 
         /**
          * @method handleFormSubmissionResponse
+         * @param {string} formData The original serialised form data.
+         * @param {string} ajaxresult The JSON string returned by the server.
          * @private
          * @return {Promise}
          */
@@ -138,9 +138,7 @@ define(
             this.modal.hide();
             // We could trigger an event instead.
             // Yuk.
-            Y.use('moodle-core-formchangechecker', function () {
-                M.core_formchangechecker.reset_form_dirty_state();
-            });
+            FormChangeChecker.resetAllFormDirtyStates();
 
             log.debug(ajaxresult); //this contains what the server returns (eg new item->id etc)
             log.debug(formData); //this contains the original form data
@@ -171,6 +169,7 @@ define(
 
         /**
          * @method handleFormSubmissionFailure
+         * @param {Object} data The form data to re-render with errors.
          * @private
          * @return {Promise}
          */

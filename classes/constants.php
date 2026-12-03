@@ -31,18 +31,33 @@ class constants
     const M_COMPONENT = "mod_minilesson";
 
     const M_DEFAULT_CLOUDPOODLL = "cloud.poodll.com";
-    const M_FILEAREA_SUBMISSIONS = "submission";
-    const M_TABLE = "minilesson";
-    const M_ATTEMPTSTABLE = "minilesson_attempt";
-    const M_AITABLE = "minilesson_ai_result";
-    const M_QTABLE = "minilesson_rsquestions";
-    const M_AUTHTABLE = "minilesson_auth";
-    const M_CORRECTPHONES_TABLE = "minilesson_correctphones";
-    const M_MODNAME = "minilesson";
-    const M_URL = "/mod/minilesson";
-    const M_PATH = "/mod/minilesson";
-    const M_CLASS = "mod_minilesson";
-    const M_PLUGINSETTINGS = "/admin/settings.php?section=modsettingminilesson";
+    const M_FILEAREA_SUBMISSIONS = 'submission';
+    const M_TABLE = 'minilesson';
+    const M_ATTEMPTSTABLE = 'minilesson_attempt';
+    const M_AITABLE = 'minilesson_ai_result';
+    const M_QTABLE = 'minilesson_rsquestions';
+    const M_MEDIA_CACHE_TABLE = 'minilesson_media_cache';
+    const M_TEMPL_USAGES_TABLE = 'minilesson_template_usages';
+    const M_AUTHTABLE = 'minilesson_auth';
+    const M_CORRECTPHONES_TABLE = 'minilesson_correctphones';
+    const M_CPAGESUBMISSIONS_TABLE = 'minilesson_cpagesubmissions';
+    const M_CPAGELIKES_TABLE = 'minilesson_cpagelikes';
+    /** @var string One row per chat agent conversation (one teacher, one lesson). */
+    const M_CHATAGENTCONV_TABLE = 'minilesson_chatagent_conv';
+    /** @var string One row per message in a chat agent conversation. */
+    const M_CHATAGENTMSG_TABLE = 'minilesson_chatagent_msg';
+    /** @var string One row per chat agent model call, for measuring how the agent behaves. */
+    const M_CHATAGENTMETRIC_TABLE = 'minilesson_chatagent_metric';
+    const M_MODNAME = 'minilesson';
+    const M_URL = '/mod/minilesson';
+    const M_PATH = '/mod/minilesson';
+    const M_CLASS = 'mod_minilesson';
+    const M_PLUGINSETTINGS = '/admin/settings.php?section=modsettingminilesson';
+
+    // Chargebee details for the in-app free trial (see cbcredentials/fetchcbpage.php).
+    const M_CB_SITE = 'poodllcom';
+    const M_CB_TRIAL_PRICEID = 'Poodll-Free-Trial-USD-Daily';
+
     const M_STATE_COMPLETE = 1;
     const M_STATE_INCOMPLETE = 0;
 
@@ -120,38 +135,43 @@ class constants
     const NONE = 0;
     const TYPE_TEXTPROMPT_LONG = "multichoicelong";
 
-    const TYPE_MULTIAUDIO = "multiaudio";
-    const TYPE_MULTICHOICE = "multichoice";
-    const TYPE_PAGE = "page";
-    const TYPE_DICTATIONCHAT = "dictationchat";
-    const TYPE_LGAPFILL = "listeninggapfill";
-    const TYPE_TGAPFILL = "typinggapfill";
+    const TYPE_MULTIAUDIO = 'multiaudio';
+    const TYPE_MULTICHOICE = 'multichoice';
+    const TYPE_MULTICHOICEQUIZ = 'multichoicequiz';
+    const TYPE_PAGE = 'page';
+    const TYPE_DICTATIONCHAT = 'dictationchat';
+    const TYPE_LGAPFILL = 'listeninggapfill';
+    const TYPE_TGAPFILL = 'typinggapfill';
+    const TYPE_SGAPFILL = 'speakinggapfill';
+    const TYPE_PGAPFILL = 'passagegapfill';
+    const TYPE_COMPQUIZ = 'comprehensionquiz';
+    const TYPE_H5P = 'h5p';
+    const TYPE_DICTATION = 'dictation';
+    const TYPE_SPEECHCARDS = 'speechcards';
+    const TYPE_LISTENREPEAT = 'listenrepeat';
+    const TYPE_SMARTFRAME = 'smartframe';
+    const TYPE_SHORTANSWER = 'shortanswer';
+    const TYPE_SPACEGAME = 'spacegame';
+    const TYPE_FREEWRITING = 'freewriting';
+    const TYPE_FREESPEAKING = 'freespeaking';
+    const TYPE_FLUENCY = 'fluency';
+    const TYPE_PASSAGEREADING = 'passagereading';
+    const TYPE_CONVERSATION = 'conversation';
+    const TYPE_AUDIOCHAT = 'audiochat';
+    const TYPE_WORDSHUFFLE = 'wordshuffle';
+    const TYPE_SCATTER = 'scatter';
+    const TYPE_SLIDES = 'slides';
+    const TYPE_FICTION = 'fiction';
+    const TYPE_SHADOW = 'shadow';
+    const TYPE_CARDS = 'cards';
+    const TYPE_WORDCARDS = 'wordcards';
+    const AUDIOSTORYMETA = 'itemaudiofname';
+    const AUDIOSTORYZOOMANDPAN = 'itemaudiostoryzoom';
+
     const LGAPFILL_ENABLEVKEYBOARD = "customtext6";
     const LGAPFILL_CUSTOMKEYS = "customtext7";
     const TGAPFILL_ENABLEVKEYBOARD = "customtext6";
     const TGAPFILL_CUSTOMKEYS = "customtext7";
-    const TYPE_SGAPFILL = "speakinggapfill";
-    const TYPE_PGAPFILL = "passagegapfill";
-    const TYPE_COMPQUIZ = "comprehensionquiz";
-    const TYPE_H5P = "h5p";
-    const TYPE_DICTATION = "dictation";
-    const TYPE_SPEECHCARDS = "speechcards";
-    const TYPE_LISTENREPEAT = "listenrepeat";
-    const TYPE_SMARTFRAME = "smartframe";
-    const TYPE_SHORTANSWER = "shortanswer";
-    const TYPE_SPACEGAME = "spacegame";
-    const TYPE_FREEWRITING = "freewriting";
-    const TYPE_FREESPEAKING = "freespeaking";
-    const TYPE_FLUENCY = "fluency";
-    const TYPE_PASSAGEREADING = "passagereading";
-    const TYPE_CONVERSATION = "conversation";
-    const TYPE_AUDIOCHAT = "audiochat";
-    const TYPE_WORDSHUFFLE = "wordshuffle";
-    const TYPE_SCATTER = "scatter";
-    const TYPE_SLIDES = "slides";
-    const TYPE_FICTION = "fiction";
-    const AUDIOSTORYMETA = "itemaudiofname";
-    const AUDIOSTORYZOOMANDPAN = "itemaudiostoryzoom";
     const ZOOMANDPAN_NONE = 0;
     const ZOOMANDPAN_LITE = 1;
     const ZOOMANDPAN_MEDIUM = 2;
@@ -177,34 +197,92 @@ class constants
     const TTSDIALOGOPTS = "itemttsdialogopts";
     const TTSPASSAGEOPTS = "itemttspassageopts";
 
-    const TTSDIALOGVOICEA = "itemttsdialogvoicea";
-    const TTSDIALOGVOICEB = "itemttsdialogvoiceb";
-    const TTSDIALOGVOICEC = "itemttsdialogvoicec";
-    const TTSDIALOGVISIBLE = "itemttsdialogvisible";
-    const TTSPASSAGEVOICE = "itemttspassagevoice";
-    const TTSPASSAGESPEED = "itemttspassagespeed";
+    const TTSDIALOGVOICEA = 'itemttsdialogvoicea';
+    const TTSDIALOGVOICEB = 'itemttsdialogvoiceb';
+    const TTSDIALOGVOICEC = 'itemttsdialogvoicec';
+    const TTSDIALOGLABELA = 'itemttsdialoglabela';
+    const TTSDIALOGLABELB = 'itemttsdialoglabelb';
+    const TTSDIALOGLABELC = 'itemttsdialoglabelc';
+    const TTSDIALOGVISIBLE = 'itemttsdialogvisible';
+    const TTSPASSAGEVOICE = 'itemttspassagevoice';
+    const TTSPASSAGESPEED = 'itemttspassagespeed';
 
-    const MEDIAQUESTION = "itemmedia";
-    const QUESTIONTEXTAREA = "itemtextarea";
-    const YTVIDEOID = "itemytid";
-    const YTVIDEOSTART = "itemytstart";
-    const YTVIDEOEND = "itemytend";
-    const MEDIAIFRAME = "customdata5";
-    const TEXTANSWER = "customtext";
-    const FILEANSWER = "customfile";
+    /** @var string The reading passage media prompt: the passage, as HTML. */
+    const READINGPASSAGE = 'itemreadingpassage';
+    /** @var string The reading passage options (glossary, height, paragraph numbers, mark all), packed as JSON. */
+    const READINGPASSAGEOPTS = 'itemreadingpassageopts';
+    /** @var string Unpacked option: the glossary, one "term|definition|other forms" per line. */
+    const READINGPASSAGEGLOSSARY = 'itemreadingpassageglossary';
+    /** @var string Unpacked option: the height the passage box starts at, in pixels. 0 fits the passage. */
+    const READINGPASSAGEHEIGHT = 'itemreadingpassageheight';
+    /** @var string Unpacked option: number the paragraphs. */
+    const READINGPASSAGEPARANUMBERS = 'itemreadingpassageparanumbers';
+    /** @var string Unpacked option: mark every occurrence of a glossary word, not only the first. */
+    const READINGPASSAGEMARKALL = 'itemreadingpassagemarkall';
+    /** @var int The height the passage box starts at, unless the teacher sets another. */
+    const READINGPASSAGE_DEFAULTHEIGHT = 300;
+    /** @var int The lowest the passage box can be made, in pixels. */
+    const READINGPASSAGE_MINHEIGHT = 150;
+    /** @var int The most glossary entries a reading passage uses. */
+    const READINGPASSAGE_MAXGLOSSARY = 200;
+    /**
+     * @var string[] Languages whose glossary words are found anywhere in the text, because they do not put
+     * spaces between words (or, for Korean, attach particles to them).
+     */
+    const NOSPACE_LANGS = ['ja', 'zh', 'ko', 'th', 'lo', 'km', 'my', 'yu'];
+
+    const MEDIAQUESTION = 'itemmedia';
+    const QUESTIONTEXTAREA = 'itemtextarea';
+    const YTVIDEOID = 'itemytid';
+    const YTVIDEOSTART = 'itemytstart';
+    const YTVIDEOEND = 'itemytend';
+    const MEDIAIFRAME = 'customdata5';
+    const TEXTANSWER = 'customtext';
+    const FILEANSWER = 'customfile';
+    const CUSTOMDATA = 'customdata';
+    const CUSTOMINT = 'customint';
+    const POLLYVOICE = 'customtext5';
+    const POLLYOPTION = 'customint4';
+    const CONFIRMCHOICE = 'customint3';
+    const AIGRADE_INSTRUCTIONS = 'customtext6';
+
+    const AIGRADE_FEEDBACK = 'customtext2';
+    const AIGRADE_FEEDBACK_LANGUAGE = 'customtext4';
+    const AIGRADE_MODELANSWER = 'customtext3';
+
+    // Markers for grading dropdown lists that tell MiniLesson to use activity lang for feedback
+    const AIGRADE_FEEDBACK_TARGET_LANGUAGE = 'target';
+    const AIGRADE_FEEDBACK_NATIVE_LANGUAGE = 'native';
+
+    const PENALIZEHINTS = 'customint2';
+    const GAPFILLHINTRTL = 'customint6';
+    const WORDSHUFFLEHINTRTL = 'customint6';
+    const SCATTERHINTRTL = 'customint6';
+    const FLUENCYHINTRTL = 'customint7';
+    const ALTERNATES = 'customtext2';
+    const TARGETWORDCOUNT = 'customint3';
+    const TOTALMARKS = 'customint1';
+    const TEXTQUESTION_FILEAREA = 'itemarea';
+    const TEXTANSWER_FILEAREA = 'customtextfilearea';
+    const PASSAGEPICTURE = 'passagepicture';
+    const PASSAGEPICTURE_FILEAREA = 'passagepicture';
+    const TIMELIMIT = 'timelimit';
+    const GAPFILLALLOWRETRY = 'customint3';
+    const FLUENCYCORRECTTHRESHOLD = 'customint3';
+    const NOPASTING = 'customint4';
+    const GAPFILLHIDESTARTPAGE = 'customint5';
+    const WORDSHUFFLEHIDESTARTPAGE = 'customint5';
+    const WORDSHUFFLESHUFFLEORDER = 'customint1';
+    const GAPFILLSHUFFLEORDER = 'customint1';
+    const CARDSSHUFFLEORDER = 'customint1';
+    const SG_INCLUDEMATCHING = 'customint3';
+    const SG_ALIENCOUNT_MULTICHOICE = 'customint1';
+    const SG_ALIENCOUNT_MATCHING = 'customint2';
+    const SG_ALLOWRETRY = 'customint4';
+
     const H5PFILE = "customfile1";
     const SLIDESFILES = "customfile1";
     const FICTIONFILES = "customfile1";
-    const CUSTOMDATA = "customdata";
-    const CUSTOMINT = "customint";
-    const POLLYVOICE = "customtext5";
-    const POLLYOPTION = "customint4";
-    const CONFIRMCHOICE = "customint3";
-    const AIGRADE_INSTRUCTIONS = "customtext6";
-
-    const AIGRADE_FEEDBACK = "customtext2";
-    const AIGRADE_FEEDBACK_LANGUAGE = "customtext4";
-    const AIGRADE_MODELANSWER = "customtext3";
     const AUDIOCHAT_INSTRUCTIONS = "customtext6";
     const AUDIOCHAT_FEEDBACKINSTRUCTIONS = "customdata3";
     const AUDIOCHAT_ROLE = "customtext2";
@@ -214,10 +292,8 @@ class constants
     const AUDIOCHAT_AIDATA1 = "customdata1";
     const AUDIOCHAT_AIDATA2 = "customdata2";
     const AUDIOCHAT_AUTORESPONSE = "customint4";
-
     const SLIDES_MARKDOWN = "customtext1";
     const SLIDES_FULLSCREEN = "customint1";
-
     const SLIDES_MARKDOWN_DEFAULT = "# Slide 1 Title\n\nYour content here. Use markdown syntax to format text and add images.\n\n---\n\n# Slide 2 Title\n\nMore content here. You can add as many slides as you need.\n";
     const FICTION_YARN = "customtext1";
     const FICTION_YARN_DEFAULT = "title: Start\n---\nNarrator: We're going to go on an adventure!\n\n<<jump Cave>>\n===\n\ntitle: Cave\n---\nNarrator: Let's look inside the spooky cave...\n<<jump theend>>\n===\n\ntitle: theend\n---\nNarrator: The end...\n===";
@@ -225,38 +301,14 @@ class constants
     const FICTION_FLOWTHROUGH_MESSAGES = "customint2";
     const FICTION_SHOW_NONOPTIONS = "customint3";
     const AUDIOCHAT_ALLOWRETRY = "customint5";
-    const READINGPASSAGE = "customtext1";
     const PASSAGEGAPFILL_PASSAGE = "customtext1";
     const PASSAGEGAPFILL_HINTS = "customint5";
-    const PENALIZEHINTS = "customint2";
-    const GAPFILLHINTRTL = "customint6";
-    const WORDSHUFFLEHINTRTL = "customint6";
-    const SCATTERHINTRTL = "customint6";
-    const FLUENCYHINTRTL = "customint7";
-    const ALTERNATES = "customtext2";
-    const TARGETWORDCOUNT = "customint3";
-    const TOTALMARKS = "customint1";
-    const TEXTQUESTION_FILEAREA = "itemarea";
-    const TEXTANSWER_FILEAREA = "customtextfilearea";
-    const PASSAGEPICTURE = "passagepicture";
-    const PASSAGEPICTURE_FILEAREA = "passagepicture";
-    const TIMELIMIT = "timelimit";
-    const GAPFILLALLOWRETRY = "customint3";
-    const FLUENCYCORRECTTHRESHOLD = "customint3";
     const FLUENCY_HIDEWARNING = "customint6";
-    const NOPASTING = "customint4";
-    const GAPFILLHIDESTARTPAGE = "customint5";
-    const WORDSHUFFLEHIDESTARTPAGE = "customint5";
-    const SG_INCLUDEMATCHING = "customint3";
-    const SG_ALIENCOUNT_MULTICHOICE = "customint1";
-    const SG_ALIENCOUNT_MATCHING = "customint2";
-    const SG_ALLOWRETRY = "customint4";
-
     const SCATTER_ALLOWRETRY = "customint4";
     const MAXANSWERS = 4;
-    const MAXCUSTOMTEXT = 7;
+    const MAXCUSTOMTEXT = 12;
     const MAXCUSTOMDATA = 5;
-    const MAXCUSTOMINT = 9;
+    const MAXCUSTOMINT = 15;
 
     const ITEMTEXTAREA_EDOPTIONS = [
         "trusttext" => 0,
@@ -385,142 +437,340 @@ class constants
     ];
 
     const ALL_VOICES = [
-        self::M_LANG_ARAE => ["Hala" => "Hala", "Zayd" => "Zayd"],
+        self::M_LANG_ARAE => [
+            "Hala" => "Hala",
+            "Zayd" => "Zayd",
+            "ar-AE-Azure-FatimaNeural" => "Fatima_a",
+            "ar-AE-Azure-HamdanNeural" => "Hamdan_a",
+            "ar-AE-Whisper-alloy" => "Alloy (ar)",
+            "ar-AE-Whisper-shimmer" => "Shimmer (ar)",
+            "ar-AE-Whisper-nova" => "Nova (ar)",
+        ],
         self::M_LANG_ARSA => [
             "Zeina" => "Zeina",
             "ar-MA-Azure-JamalNeural" => "Jamal_a",
             "ar-XA-Wavenet-B" => "Amir_g",
             "ar-XA-Wavenet-A" => "Salma_g",
             "ar-MA-Azure-MounaNeural" => "Mouna_a",
+            "ar-SA-Whisper-alloy" => "Alloy (ar)",
+            "ar-SA-Whisper-shimmer" => "Shimmer (ar)",
+            "ar-SA-Whisper-nova" => "Nova (ar)",
         ],
-        self::M_LANG_BGBG => ["bg-BG-Standard-A" => "Mila_g"], // nikolai
+        self::M_LANG_BGBG => [
+            "bg-BG-Standard-A" => "Mila_g",
+            "bg-BG-Azure-KalinaNeural" => "Kalina_a",
+            "bg-BG-Azure-BorislavNeural" => "Borislav_a",
+            "bg-BG-Whisper-alloy" => "Alloy (bg)",
+            "bg-BG-Whisper-shimmer" => "Shimmer (bg)",
+            "bg-BG-Whisper-nova" => "Nova (bg)",
+        ],
         self::M_LANG_HRHR => [
             "hr-HR-Whisper-alloy" => "Marko",
             "hr-HR-Whisper-shimmer" => "Ivana",
+            "hr-HR-Azure-GabrijelaNeural" => "Gabrijela_a",
+            "hr-HR-Azure-SreckoNeural" => "Srecko_a",
+            "hr-HR-Whisper-nova" => "Nova (hr)",
         ],
-        self::M_LANG_ZHCN => ["Zhiyu" => "Zhiyu"],
+        self::M_LANG_ZHCN => [
+            "Zhiyu" => "Zhiyu",
+            "zh-CN-Azure-XiaoxiaoNeural" => "Xiaoxiao_a",
+            "zh-CN-Azure-YunxiNeural" => "Yunxi_a",
+            "zh-CN-Azure-XiaochenNeural" => "Xiaochen_a",
+            "zh-CN-Azure-YunyangNeural" => "Yunyang_a",
+            "zh-CN-Whisper-alloy" => "Alloy (zh)",
+            "zh-CN-Whisper-shimmer" => "Shimmer (zh)",
+            "zh-CN-Whisper-nova" => "Nova (zh)",
+        ],
         self::M_LANG_CSCZ => [
             "cs-CZ-Wavenet-A" => "Zuzana_g",
             "cs-CZ-Standard-A" => "Karolina_g",
+            "cs-CZ-Azure-VlastaNeural" => "Vlasta_a",
+            "cs-CZ-Azure-AntoninNeural" => "Antonin_a",
+            "cs-CZ-Whisper-alloy" => "Alloy (cs)",
+            "cs-CZ-Whisper-shimmer" => "Shimmer (cs)",
+            "cs-CZ-Whisper-nova" => "Nova (cs)",
         ],
-        self::M_LANG_DADK => ["Naja" => "Naja", "Mads" => "Mads"],
+        self::M_LANG_DADK => [
+            "Naja" => "Naja",
+            "Mads" => "Mads",
+            "da-DK-Azure-ChristelNeural" => "Christel_a",
+            "da-DK-Azure-JeppeNeural" => "Jeppe_a",
+            "da-DK-Whisper-alloy" => "Alloy (da)",
+            "da-DK-Whisper-shimmer" => "Shimmer (da)",
+            "da-DK-Whisper-nova" => "Nova (da)",
+        ],
         self::M_LANG_NLNL => [
             "Ruben" => "Ruben",
             "Lotte" => "Lotte",
             "Laura" => "Laura",
+            "nl-NL-Azure-FennaNeural" => "Fenna_a",
+            "nl-NL-Azure-MaartenNeural" => "Maarten_a",
+            "nl-NL-Azure-ColetteNeural" => "Colette_a",
+            "nl-NL-Whisper-alloy" => "Alloy (nl)",
+            "nl-NL-Whisper-shimmer" => "Shimmer (nl)",
+            "nl-NL-Whisper-nova" => "Nova (nl)",
         ],
         self::M_LANG_NLBE => [
             "nl-BE-Wavenet-B" => "Marc_g",
             "nl-BE-Wavenet-A" => "Marie_g",
             "Lisa" => "Lisa",
+            "nl-BE-Azure-DenaNeural" => "Dena_a",
+            "nl-BE-Azure-ArnaudNeural" => "Arnaud_a",
+            "nl-BE-Whisper-alloy" => "Alloy (nl)",
+            "nl-BE-Whisper-shimmer" => "Shimmer (nl)",
+            "nl-BE-Whisper-nova" => "Nova (nl)",
         ],
-        // constants::M_LANG_DECH => [],
         self::M_LANG_ENUS => [
             "Joey" => "Joey",
             "Justin" => "Justin",
             "Kevin" => "Kevin",
             "Matthew" => "Matthew",
-            "en-US-LemonFox-puck" => "Puck",
+            "en-US-LemonFox-puck" => "Puck++",
             "Ivy" => "Ivy",
             "Joanna" => "Joanna",
             "Kendra" => "Kendra",
             "Kimberly" => "Kimberly",
             "Salli" => "Salli",
-            "en-US-Whisper-alloy" => "Ricky",
-            "en-US-Whisper-onyx" => "Ed",
-            "en-US-Whisper-nova" => "Tiffany",
-            "en-US-Whisper-shimmer" => "Tammy",
+            "en-US-Whisper-alloy" => "Ricky++",
+            "en-US-Whisper-onyx" => "Ed++",
+            "en-US-Whisper-nova" => "Tiffany++",
+            "en-US-Whisper-shimmer" => "Tammy++",
+            "en-US-Chirp3-HD-Achird" => "Achird++",
+            "en-US-Chirp3-HD-Fenrir" => "Fenrir++",
+            "en-US-Chirp3-HD-Charon" => "Charon++",
+            "en-US-Chirp3-HD-Despina" => "Despina++",
+            "en-US-Chirp3-HD-Aoede" => "Aoede++",
+            "en-US-Chirp3-HD-Sulafat" => "Sulafat++",
         ],
         self::M_LANG_ENGB => [
             "Brian" => "Brian",
             "Amy" => "Amy",
             "Emma" => "Emma",
             "Arthur" => "Arthur",
+            "en-GB-Whisper-alloy" => "Alloy (en)",
+            "en-GB-Whisper-shimmer" => "Shimmer (en)",
+            "en-GB-Whisper-nova" => "Nova (en)",
         ],
         self::M_LANG_ENAU => [
             "Russell" => "Russell",
             "Nicole" => "Nicole",
             "Olivia" => "Olivia",
+            "en-AU-Azure-NatashaNeural" => "Natasha_a",
+            "en-AU-Azure-WilliamNeural" => "William_a",
+            "en-AU-Azure-AnnetteNeural" => "Annette_a",
+            "en-AU-Azure-DarrenNeural" => "Darren_a",
+            "en-AU-Whisper-alloy" => "Alloy (en)",
+            "en-AU-Whisper-shimmer" => "Shimmer (en)",
+            "en-AU-Whisper-nova" => "Nova (en)",
         ],
-        self::M_LANG_ENNZ => ["Aria" => "Aria"],
-        self::M_LANG_ENZA => ["Ayanda" => "Ayanda"],
+        self::M_LANG_ENNZ => [
+            "Aria" => "Aria",
+            "en-NZ-Azure-MollyNeural" => "Molly_a",
+            "en-NZ-Azure-MitchellNeural" => "Mitchell_a",
+            "en-NZ-Whisper-alloy" => "Alloy (en)",
+            "en-NZ-Whisper-shimmer" => "Shimmer (en)",
+            "en-NZ-Whisper-nova" => "Nova (en)",
+        ],
+        self::M_LANG_ENZA => [
+            "Ayanda" => "Ayanda",
+            "en-ZA-Azure-LeahNeural" => "Leah_a",
+            "en-ZA-Azure-LukeNeural" => "Luke_a",
+            "en-ZA-Whisper-alloy" => "Alloy (en)",
+            "en-ZA-Whisper-shimmer" => "Shimmer (en)",
+            "en-ZA-Whisper-nova" => "Nova (en)",
+        ],
         self::M_LANG_ENIN => [
             "Aditi" => "Aditi",
             "Raveena" => "Raveena",
             "Kajal" => "Kajal",
+            "en-IN-Azure-NeerjaNeural" => "Neerja_a",
+            "en-IN-Azure-PrabhatNeural" => "Prabhat_a",
+            "en-IN-Azure-KavyaNeural" => "Kavya_a",
+            "en-IN-Azure-KunalNeural" => "Kunal_a",
+            "en-IN-Whisper-alloy" => "Alloy (en)",
+            "en-IN-Whisper-shimmer" => "Shimmer (en)",
+            "en-IN-Whisper-nova" => "Nova (en)",
         ],
-        // constants::M_LANG_ENIE => [],
-        self::M_LANG_ENWL => ["Geraint" => "Geraint"],
-        // constants::M_LANG_ENAB => [],
+        self::M_LANG_ENWL => [
+            "Geraint" => "Geraint",
+            "en-WL-Whisper-alloy" => "Alloy (en)",
+            "en-WL-Whisper-shimmer" => "Shimmer (en)",
+            "en-WL-Whisper-nova" => "Nova (en)",
+        ],
         self::M_LANG_FILPH => [
             "fil-PH-Wavenet-A" => "Darna_g",
             "fil-PH-Wavenet-B" => "Reyna_g",
             "fil-PH-Wavenet-C" => "Bayani_g",
             "fil-PH-Wavenet-D" => "Ernesto_g",
+            "fil-PH-Whisper-alloy" => "Alloy (fil)",
+            "fil-PH-Whisper-shimmer" => "Shimmer (fil)",
+            "fil-PH-Whisper-nova" => "Nova (fil)",
         ],
         self::M_LANG_FIFI => [
             "Suvi" => "Suvi",
             "fi-FI-Wavenet-A" => "Kaarina_g",
+            "fi-FI-Azure-SelmaNeural" => "Selma_a",
+            "fi-FI-Azure-HarriNeural" => "Harri_a",
+            "fi-FI-Whisper-alloy" => "Alloy (fi)",
+            "fi-FI-Whisper-shimmer" => "Shimmer (fi)",
+            "fi-FI-Whisper-nova" => "Nova (fi)",
         ],
         self::M_LANG_FRCA => [
             "Chantal" => "Chantal",
             "Gabrielle" => "Gabrielle",
             "Liam" => "Liam",
+            "fr-CA-Azure-SylvieNeural" => "Sylvie_a",
+            "fr-CA-Azure-JeanNeural" => "Jean_a",
+            "fr-CA-Azure-AntoineNeural" => "Antoine_a",
+            "fr-CA-Whisper-alloy" => "Alloy (fr)",
+            "fr-CA-Whisper-shimmer" => "Shimmer (fr)",
+            "fr-CA-Whisper-nova" => "Nova (fr)",
         ],
         self::M_LANG_FRFR => [
             "Mathieu" => "Mathieu",
             "Celine" => "Celine",
             "Lea" => "Lea",
             "Remi" => "Remi",
+            "fr-FR-Whisper-alloy" => "Alloy (fr)",
+            "fr-FR-Whisper-shimmer" => "Shimmer (fr)",
+            "fr-FR-Whisper-nova" => "Nova (fr)",
         ],
         self::M_LANG_DEDE => [
             "Hans" => "Hans",
             "Marlene" => "Marlene",
             "Vicki" => "Vicki",
             "Daniel" => "Daniel",
+            "de-DE-Whisper-alloy" => "Alloy (de)",
+            "de-DE-Whisper-shimmer" => "Shimmer (de)",
+            "de-DE-Whisper-nova" => "Nova (de)",
         ],
-        self::M_LANG_DEAT => ["Hannah" => "Hannah"],
+        self::M_LANG_DEAT => [
+            "Hannah" => "Hannah",
+            "de-AT-Azure-IngridNeural" => "Ingrid_a",
+            "de-AT-Azure-JonasNeural" => "Jonas_a",
+            "de-AT-Whisper-alloy" => "Alloy (de)",
+            "de-AT-Whisper-shimmer" => "Shimmer (de)",
+            "de-AT-Whisper-nova" => "Nova (de)",
+        ],
         self::M_LANG_ELGR => [
             "el-GR-Wavenet-A" => "Sophia_g",
             "el-GR-Standard-A" => "Isabella_g",
+            "el-GR-Azure-AthinaNeural" => "Athina_a",
+            "el-GR-Azure-NestorasNeural" => "Nestoras_a",
+            "el-GR-Whisper-alloy" => "Alloy (el)",
+            "el-GR-Whisper-shimmer" => "Shimmer (el)",
+            "el-GR-Whisper-nova" => "Nova (el)",
         ],
-        self::M_LANG_HIIN => ["Aditi" => "Aditi"],
+        self::M_LANG_HIIN => [
+            "Aditi" => "Aditi",
+            "hi-IN-Azure-AnanyaNeural" => "Ananya_a",
+            "hi-IN-Azure-AaravNeural" => "Aarav_a",
+            "hi-IN-Azure-AartiNeural" => "Aarti_a",
+            "hi-IN-Azure-ArjunNeural" => "Arjun_a",
+            "hi-IN-Whisper-alloy" => "Alloy (hi)",
+            "hi-IN-Whisper-shimmer" => "Shimmer (hi)",
+            "hi-IN-Whisper-nova" => "Nova (hi)",
+        ],
         self::M_LANG_HEIL => [
             "he-IL-Wavenet-A" => "Sarah_g",
             "he-IL-Wavenet-B" => "Noah_g",
+            "he-IL-Azure-HilaNeural" => "Hila_a",
+            "he-IL-Azure-AvriNeural" => "Avri_a",
+            "he-IL-Whisper-alloy" => "Alloy (he)",
+            "he-IL-Whisper-shimmer" => "Shimmer (he)",
+            "he-IL-Whisper-nova" => "Nova (he)",
         ],
-        self::M_LANG_HUHU => ["hu-HU-Wavenet-A" => "Eszter_g"],
-
+        self::M_LANG_HUHU => [
+            "hu-HU-Wavenet-A" => "Eszter_g",
+            "hu-HU-Azure-NoemiNeural" => "Noemi_a",
+            "hu-HU-Azure-TamasNeural" => "Tamas_a",
+            "hu-HU-Whisper-alloy" => "Alloy (hu)",
+            "hu-HU-Whisper-shimmer" => "Shimmer (hu)",
+            "hu-HU-Whisper-nova" => "Nova (hu)",
+        ],
         self::M_LANG_IDID => [
             "id-ID-Wavenet-A" => "Guntur_g",
             "id-ID-Wavenet-B" => "Bhoomik_g",
+            "id-ID-Azure-GadisNeural" => "Gadis_a",
+            "id-ID-Azure-ArdiNeural" => "Ardi_a",
+            "id-ID-Whisper-alloy" => "Alloy (id)",
+            "id-ID-Whisper-shimmer" => "Shimmer (id)",
+            "id-ID-Whisper-nova" => "Nova (id)",
         ],
-        self::M_LANG_ISIS => ["Dora" => "Dora", "Karl" => "Karl"],
+        self::M_LANG_ISIS => [
+            "Dora" => "Dora",
+            "Karl" => "Karl",
+            "is-IS-Azure-GudrunNeural" => "Gudrun_a",
+            "is-IS-Azure-GunnarNeural" => "Gunnar_a",
+            "is-IS-Whisper-alloy" => "Alloy (is)",
+            "is-IS-Whisper-shimmer" => "Shimmer (is)",
+            "is-IS-Whisper-nova" => "Nova (is)",
+        ],
         self::M_LANG_ITIT => [
             "Carla" => "Carla",
             "Bianca" => "Bianca",
             "Giorgio" => "Giorgio",
+            "it-IT-Azure-ElsaNeural" => "Elsa_a",
+            "it-IT-Azure-DiegoNeural" => "Diego_a",
+            "it-IT-Azure-IsabellaNeural" => "Isabella_a",
+            "it-IT-Azure-BenignoNeural" => "Benigno_a",
+            "it-IT-Whisper-alloy" => "Alloy (it)",
+            "it-IT-Whisper-shimmer" => "Shimmer (it)",
+            "it-IT-Whisper-nova" => "Nova (it)",
         ],
         self::M_LANG_JAJP => [
             "Takumi" => "Takumi",
             "Mizuki" => "Mizuki",
             "Kazuha" => "Kazuha",
             "Tomoko" => "Tomoko",
+            "ja-JP-Whisper-alloy" => "Alloy (ja)",
+            "ja-JP-Whisper-shimmer" => "Shimmer (ja)",
+            "ja-JP-Whisper-nova" => "Nova (ja)",
         ],
-        self::M_LANG_KOKR => ["Seoyeon" => "Seoyeon"],
-        self::M_LANG_LVLV => ["lv-LV-Standard-A" => "Janis_g"],
-        self::M_LANG_LTLT => ["lt-LT-Standard-A" => "Matas_g"],
+        self::M_LANG_KOKR => [
+            "Seoyeon" => "Seoyeon",
+            "ko-KR-Azure-SunHiNeural" => "SunHi_a",
+            "ko-KR-Azure-InJoonNeural" => "InJoon_a",
+            "ko-KR-Azure-JiMinNeural" => "JiMin_a",
+            "ko-KR-Azure-BongJinNeural" => "BongJin_a",
+            "ko-KR-Whisper-alloy" => "Alloy (ko)",
+            "ko-KR-Whisper-shimmer" => "Shimmer (ko)",
+            "ko-KR-Whisper-nova" => "Nova (ko)",
+        ],
+        self::M_LANG_LVLV => [
+            "lv-LV-Standard-A" => "Janis_g",
+            "lv-LV-Azure-EveritaNeural" => "Everita_a",
+            "lv-LV-Azure-NilsNeural" => "Nils_a",
+            "lv-LV-Whisper-alloy" => "Alloy (lv)",
+            "lv-LV-Whisper-shimmer" => "Shimmer (lv)",
+            "lv-LV-Whisper-nova" => "Nova (lv)",
+        ],
+        self::M_LANG_LTLT => [
+            "lt-LT-Standard-A" => "Matas_g",
+            "lt-LT-Azure-OnaNeural" => "Ona_a",
+            "lt-LT-Azure-LeonasNeural" => "Leonas_a",
+            "lt-LT-Whisper-alloy" => "Alloy (lt)",
+            "lt-LT-Whisper-shimmer" => "Shimmer (lt)",
+            "lt-LT-Whisper-nova" => "Nova (lt)",
+        ],
         self::M_LANG_MINZ => [
             "mi-NZ-Whisper-alloy" => "Tane",
             "mi-NZ-Whisper-shimmer" => "Aroha",
+            "mi-NZ-Whisper-nova" => "Nova (mi)",
         ],
         self::M_LANG_MKMK => [
             "mk-MK-Whisper-alloy" => "Trajko",
             "mk-MK-Whisper-shimmer" => "Marija",
+            "mk-MK-Azure-MarijaNeural" => "Marija_a",
+            "mk-MK-Azure-AleksandarNeural" => "Aleksandar_a",
+            "mk-MK-Whisper-nova" => "Nova (mk)",
         ],
         self::M_LANG_MSMY => [
             "ms-MY-Whisper-alloy" => "Afsah",
             "ms-MY-Whisper-shimmer" => "Siti",
+            "ms-MY-Azure-YasminNeural" => "Yasmin_a",
+            "ms-MY-Azure-OsmanNeural" => "Osman_a",
+            "ms-MY-Whisper-nova" => "Nova (ms)",
         ],
         self::M_LANG_NONO => [
             "Liv" => "Liv",
@@ -528,30 +778,63 @@ class constants
             "nb-NO-Wavenet-B" => "Lars_g",
             "nb-NO-Wavenet-A" => "Hedda_g",
             "nb-NO-Wavenet-D" => "Anders_g",
+            "no-NO-Whisper-alloy" => "Alloy (no)",
+            "no-NO-Whisper-shimmer" => "Shimmer (no)",
+            "no-NO-Whisper-nova" => "Nova (no)",
         ],
         self::M_LANG_PSAF => [
             "ps-AF-Azure-GulNawazNeural" => "GulNawaz_a",
             "ps-AF-Azure-LatifaNeural" => "Latifa_a",
+            "ps-AF-Whisper-alloy" => "Alloy (ps)",
+            "ps-AF-Whisper-shimmer" => "Shimmer (ps)",
+            "ps-AF-Whisper-nova" => "Nova (ps)",
         ],
         self::M_LANG_FAIR => [
             "fa-IR-Azure-FaridNeural" => "Farid_a",
             "fa-IR-Azure-DilaraNeural" => "Dilara_a",
+            "fa-IR-Whisper-alloy" => "Alloy (fa)",
+            "fa-IR-Whisper-shimmer" => "Shimmer (fa)",
+            "fa-IR-Whisper-nova" => "Nova (fa)",
         ],
         self::M_LANG_PLPL => [
             "Ewa" => "Ewa",
             "Maja" => "Maja",
             "Jacek" => "Jacek",
             "Jan" => "Jan",
+            "pl-PL-Whisper-alloy" => "Alloy (pl)",
+            "pl-PL-Whisper-shimmer" => "Shimmer (pl)",
+            "pl-PL-Whisper-nova" => "Nova (pl)",
         ],
         self::M_LANG_PTBR => [
             "Ricardo" => "Ricardo",
             "Vitoria" => "Vitoria",
             "Camila" => "Camila",
+            "pt-BR-Azure-FranciscaNeural" => "Francisca_a",
+            "pt-BR-Azure-AntonioNeural" => "Antonio_a",
+            "pt-BR-Azure-BrendaNeural" => "Brenda_a",
+            "pt-BR-Azure-DonatoNeural" => "Donato_a",
+            "pt-BR-Whisper-alloy" => "Alloy (pt)",
+            "pt-BR-Whisper-shimmer" => "Shimmer (pt)",
+            "pt-BR-Whisper-nova" => "Nova (pt)",
         ],
-        self::M_LANG_PTPT => ["Ines" => "Ines", "Cristiano" => "Cristiano"],
+        self::M_LANG_PTPT => [
+            "Ines" => "Ines",
+            "Cristiano" => "Cristiano",
+            "pt-PT-Azure-RaquelNeural" => "Raquel_a",
+            "pt-PT-Azure-DuarteNeural" => "Duarte_a",
+            "pt-PT-Azure-FernandaNeural" => "Fernanda_a",
+            "pt-PT-Whisper-alloy" => "Alloy (pt)",
+            "pt-PT-Whisper-shimmer" => "Shimmer (pt)",
+            "pt-PT-Whisper-nova" => "Nova (pt)",
+        ],
         self::M_LANG_RORO => [
             "Carmen" => "Carmen",
             "ro-RO-Wavenet-A" => "Sorina_g",
+            "ro-RO-Azure-AlinaNeural" => "Alina_a",
+            "ro-RO-Azure-EmilNeural" => "Emil_a",
+            "ro-RO-Whisper-alloy" => "Alloy (ro)",
+            "ro-RO-Whisper-shimmer" => "Shimmer (ro)",
+            "ro-RO-Whisper-nova" => "Nova (ro)",
         ],
         self::M_LANG_RURU => [
             "Tatyana" => "Tatyana",
@@ -559,45 +842,126 @@ class constants
             "ru-RU-Azure-SvetlanaNeural" => "Svetlana_a",
             "ru-RU-Azure-DmitryNeural" => "Dmitry_a",
             "ru-RU-Azure-DariyaNeural" => "Dariya_a",
+            "ru-RU-Whisper-alloy" => "Alloy (ru)",
+            "ru-RU-Whisper-shimmer" => "Shimmer (ru)",
+            "ru-RU-Whisper-nova" => "Nova (ru)",
         ],
         self::M_LANG_ESUS => [
             "Miguel" => "Miguel",
             "Penelope" => "Penelope",
             "Lupe" => "Lupe",
             "Pedro" => "Pedro",
+            "es-US-Whisper-alloy" => "Alloy (es)",
+            "es-US-Whisper-shimmer" => "Shimmer (es)",
+            "es-US-Whisper-nova" => "Nova (es)",
         ],
         self::M_LANG_ESES => [
             "Enrique" => "Enrique",
             "Conchita" => "Conchita",
             "Lucia" => "Lucia",
+            "es-ES-Azure-ElviraNeural" => "Elvira_a",
+            "es-ES-Azure-AlvaroNeural" => "Alvaro_a",
+            "es-ES-Azure-AbrilNeural" => "Abril_a",
+            "es-ES-Azure-ArnauNeural" => "Arnau_a",
+            "es-ES-Whisper-alloy" => "Alloy (es)",
+            "es-ES-Whisper-shimmer" => "Shimmer (es)",
+            "es-ES-Whisper-nova" => "Nova (es)",
         ],
-        self::M_LANG_SVSE => ["Astrid" => "Astrid", "Elin" => "Elin"],
+        self::M_LANG_SVSE => [
+            "Astrid" => "Astrid",
+            "Elin" => "Elin",
+            "sv-SE-Azure-SofieNeural" => "Sofie_a",
+            "sv-SE-Azure-MattiasNeural" => "Mattias_a",
+            "sv-SE-Azure-HilleviNeural" => "Hillevi_a",
+            "sv-SE-Whisper-alloy" => "Alloy (sv)",
+            "sv-SE-Whisper-shimmer" => "Shimmer (sv)",
+            "sv-SE-Whisper-nova" => "Nova (sv)",
+        ],
         self::M_LANG_SKSK => [
             "sk-SK-Wavenet-A" => "Laura_g",
             "sk-SK-Standard-A" => "Natalia_g",
+            "sk-SK-Azure-ViktoriaNeural" => "Viktoria_a",
+            "sk-SK-Azure-LukasNeural" => "Lukas_a",
+            "sk-SK-Whisper-alloy" => "Alloy (sk)",
+            "sk-SK-Whisper-shimmer" => "Shimmer (sk)",
+            "sk-SK-Whisper-nova" => "Nova (sk)",
         ],
         self::M_LANG_SLSI => [
             "sl-SI-Whisper-alloy" => "Vid",
             "sl-SI-Whisper-shimmer" => "Pia",
+            "sl-SI-Azure-PetraNeural" => "Petra_a",
+            "sl-SI-Azure-RokNeural" => "Rok_a",
+            "sl-SI-Whisper-nova" => "Nova (sl)",
         ],
         self::M_LANG_SOSO => [
             "so-SO-Azure-UbaxNeural" => "Ubax_a",
             "so-SO-Azure-MuuseNeural" => "Muuse_a",
+            "so-SO-Whisper-alloy" => "Alloy (so)",
+            "so-SO-Whisper-shimmer" => "Shimmer (so)",
+            "so-SO-Whisper-nova" => "Nova (so)",
         ],
-        self::M_LANG_SRRS => ["sr-RS-Standard-A" => "Milena_g"],
+        self::M_LANG_SRRS => [
+            "sr-RS-Standard-A" => "Milena_g",
+            "sr-RS-Azure-SophieNeural" => "Sophie_a",
+            "sr-RS-Azure-NicholasNeural" => "Nicholas_a",
+            "sr-RS-Whisper-alloy" => "Alloy (sr)",
+            "sr-RS-Whisper-shimmer" => "Shimmer (sr)",
+            "sr-RS-Whisper-nova" => "Nova (sr)",
+        ],
         self::M_LANG_TAIN => [
             "ta-IN-Wavenet-A" => "Dyuthi_g",
             "ta-IN-Wavenet-B" => "Bhoomik_g",
+            "ta-IN-Azure-PallaviNeural" => "Pallavi_a",
+            "ta-IN-Azure-ValluvarNeural" => "Valluvar_a",
+            "ta-IN-Whisper-alloy" => "Alloy (ta)",
+            "ta-IN-Whisper-shimmer" => "Shimmer (ta)",
+            "ta-IN-Whisper-nova" => "Nova (ta)",
         ],
         self::M_LANG_TEIN => [
             "te-IN-Standard-A" => "Anandi_g",
             "te-IN-Standard-B" => "Kai_g",
+            "te-IN-Azure-ShrutiNeural" => "Shruti_a",
+            "te-IN-Azure-MohanNeural" => "Mohan_a",
+            "te-IN-Whisper-alloy" => "Alloy (te)",
+            "te-IN-Whisper-shimmer" => "Shimmer (te)",
+            "te-IN-Whisper-nova" => "Nova (te)",
         ],
-        self::M_LANG_TRTR => ["Filiz" => "Filiz"],
-        self::M_LANG_UKUA => ["uk-UA-Wavenet-A" => "Katya_g"],
+        self::M_LANG_TRTR => [
+            "Filiz" => "Filiz",
+            "tr-TR-Azure-EmelNeural" => "Emel_a",
+            "tr-TR-Azure-AhmetNeural" => "Ahmet_a",
+            "tr-TR-Whisper-alloy" => "Alloy (tr)",
+            "tr-TR-Whisper-shimmer" => "Shimmer (tr)",
+            "tr-TR-Whisper-nova" => "Nova (tr)",
+        ],
+        self::M_LANG_UKUA => [
+            "uk-UA-Wavenet-A" => "Katya_g",
+            "uk-UA-Azure-PolinaNeural" => "Polina_a",
+            "uk-UA-Azure-OstapNeural" => "Ostap_a",
+            "uk-UA-Whisper-alloy" => "Alloy (uk)",
+            "uk-UA-Whisper-shimmer" => "Shimmer (uk)",
+            "uk-UA-Whisper-nova" => "Nova (uk)",
+        ],
         self::M_LANG_VIVN => [
             "vi-VN-Wavenet-A" => "Huyen_g",
             "vi-VN-Wavenet-B" => "Duy_g",
+            "vi-VN-Azure-HoaiMyNeural" => "HoaiMy_a",
+            "vi-VN-Azure-NamMinhNeural" => "NamMinh_a",
+            "vi-VN-Whisper-alloy" => "Alloy (vi)",
+            "vi-VN-Whisper-shimmer" => "Shimmer (vi)",
+            "vi-VN-Whisper-nova" => "Nova (vi)",
+        ],
+        self::M_LANG_EUES => [
+            "eu-ES-Azure-AinhoaNeural" => "Ainhoa_a",
+            "eu-ES-Azure-AnderNeural" => "Ander_a",
+        ],
+        self::M_LANG_DECH => [
+            "de-CH-Azure-LeniNeural" => "Leni_a",
+            "de-CH-Azure-JanNeural" => "Jan_a",
+        ],
+        self::M_LANG_ENIE => [
+            "en-IE-Azure-EmilyNeural" => "Emily_a",
+            "en-IE-Azure-ConnorNeural" => "Connor_a",
         ],
     ];
 
@@ -724,20 +1088,23 @@ class constants
     const M_LANG_FIFI = "fi-FI";
     const M_LANG_HUHU = "hu-HU";
 
-    const M_LANG_MINZ = "mi-NZ";
-    const M_LANG_BGBG = "bg-BG";
-    const M_LANG_CSCZ = "cs-CZ";
-    const M_LANG_ELGR = "el-GR";
-    const M_LANG_HRHR = "hr-HR";
-    const M_LANG_LTLT = "lt-LT";
-    const M_LANG_LVLV = "lv-LV";
-    const M_LANG_SKSK = "sk-SK";
-    const M_LANG_SLSI = "sl-SI";
-    const M_LANG_SOSO = "so-SO";
-    const M_LANG_ISIS = "is-IS";
-    const M_LANG_MKMK = "mk-MK";
-    const M_LANG_SRRS = "sr-RS";
-    const M_LANG_VIVN = "vi-VN";
+    const M_LANG_MINZ = 'mi-NZ';
+    const M_LANG_BGBG = 'bg-BG';
+    const M_LANG_CSCZ = 'cs-CZ';
+    const M_LANG_ELGR = 'el-GR';
+    const M_LANG_HRHR = 'hr-HR';
+    const M_LANG_LTLT = 'lt-LT';
+    const M_LANG_LVLV = 'lv-LV';
+    const M_LANG_SKSK = 'sk-SK';
+    const M_LANG_SLSI = 'sl-SI';
+    const M_LANG_SOSO = 'so-SO';
+    const M_LANG_TIER = 'ti-ER';
+    const M_LANG_ZHTW = 'zh-TW';
+    const M_LANG_ISIS = 'is-IS';
+    const M_LANG_MKMK = 'mk-MK';
+    const M_LANG_SRRS = 'sr-RS';
+    const M_LANG_VIVN = 'vi-VN';
+
     const M_LANG_CRCA = "cr-CA";
 
     const M_PROMPT_SEPARATE = 0;
@@ -759,9 +1126,11 @@ class constants
     const M_ANIM_FANCY = 0;
     const M_ANIM_PLAIN = 1;
 
-    const M_CONTWIDTH_COMPACT = "compact";
-    const M_CONTWIDTH_WIDE = "wide";
-    const M_CONTWIDTH_FULL = "full";
+    const M_CONTWIDTH_COMPACT = 'compact';
+    const M_CONTWIDTH_WIDE = 'wide';
+    const M_CONTWIDTH_FULL = 'full';
+    const M_NEXTBUTTON_DEFAULT = 'default';
+    const M_NEXTBUTTON_CENTER = 'center';
     const M_STANDARD_FONTS = [
         "Arial",
         "Arial Black",
@@ -804,6 +1173,9 @@ class constants
     const M_PUSH_CONTAINERWIDTH = 10;
     const M_PUSH_ITEMS = 11;
     const M_PUSH_ALLOWCONTINUEATTEMPTS = 12;
+    const M_PUSH_NATIVELANG = 13;
+    const M_PUSH_NEXTBUTTONALIGN = 14;
+    const M_PUSH_ITEMRETRY = 15;
 
     /**
      * No push mode selected.
@@ -927,6 +1299,8 @@ class constants
         self::M_LANG_UKUA => "Коли погода сонячна, давайте погуляємо в парку.",
         self::M_LANG_VIVN =>
             "Khi trời nắng, chúng ta hãy đi dạo trong công viên.",
+        self::M_LANG_NBNO => 'Når det er sol, la oss gå en tur i parken.',
+        self::M_LANG_NNNO => 'Når det er sol, lat oss gå ein tur i parken.',
     ];
 
     const FREESPEAKING_TOPIC = "customtext5";
@@ -971,9 +1345,20 @@ class constants
     const AUDIOCHAT_INSTRUCTIONSSELECTION = "customint6";
 
     const AUDIOCHAT_FEEDBACKSELECTION = "customint7";
-
     const MAX_AI_PROMPTS = 6;
 
+    /** @var int The most image prompts one import payload may ask the server to generate. */
+    const MAX_IMPORT_IMAGE_PROMPTS = 12;
+
+    /**
+     * The item types that ship with MiniLesson.
+     *
+     * This is NOT the list of item types available on a site and must not be used as one - item
+     * types are subplugins, so a site can have item types that are not listed here, and listing
+     * an item type here does not install it. To enumerate item types use
+     * {@see \mod_minilesson\utils::fetch_itemtypes()}, which reads the installed subplugins.
+     * Retained for reference and for backwards compatibility with existing callers.
+     */
     const ITEMTYPES = [
         self::TYPE_PAGE,
         self::TYPE_MULTICHOICE,
@@ -998,9 +1383,36 @@ class constants
         self::TYPE_DICTATIONCHAT,
         self::TYPE_SLIDES,
         self::TYPE_FICTION,
-        // constants::TYPE_SMARTFRAME,
-        // constants::TYPE_COMPQUIZ,
-        // constants::TYPE_CONVERSATION,
+        self::TYPE_SHADOW,
+        self::TYPE_CARDS,
+        self::TYPE_WORDCARDS,
+        self::TYPE_MULTICHOICEQUIZ,
+      // constants::TYPE_SMARTFRAME,
+      // constants::TYPE_COMPQUIZ,
+      // constants::TYPE_CONVERSATION,
+    ];
+
+    // Language skills (and "content") that an item type can focus on.
+    // "content" is not a skill: it applies to item types (e.g. slides, page) that present
+    // material without setting the student a task.
+    const SKILL_LISTENING = 'listening';
+    const SKILL_SPEAKING = 'speaking';
+    const SKILL_READING = 'reading';
+    const SKILL_WRITING = 'writing';
+    const SKILL_PRONUNCIATION = 'pronunciation';
+    const SKILL_VOCABULARY = 'vocabulary';
+    const SKILL_GRAMMAR = 'grammar';
+    const SKILL_CONTENT = 'content';
+
+    const SKILLS = [
+        self::SKILL_LISTENING,
+        self::SKILL_SPEAKING,
+        self::SKILL_READING,
+        self::SKILL_WRITING,
+        self::SKILL_PRONUNCIATION,
+        self::SKILL_VOCABULARY,
+        self::SKILL_GRAMMAR,
+        self::SKILL_CONTENT,
     ];
 
     const SHORTANSWER_PARTIALLYRESPONSE = "customtext3";
@@ -1053,5 +1465,9 @@ class constants
         self::M_LANG_HUHU => "á é í ó ö ő ú ü ű",
         self::M_LANG_RORO => "ă â î ș ț",
         self::M_LANG_TRTR => "ç ğ ı İ ö ş ü",
+    ];
+
+    const SUBPLUGINTYPES = [
+        'item' => 'minilessonitem',
     ];
 }

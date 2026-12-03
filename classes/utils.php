@@ -38,6 +38,10 @@ use mod_minilesson\constants;
  */
 class utils
 {
+    /**
+     * A cached streaming speech token is only handed out if it has at least this many seconds left.
+     */
+    const STREAMING_TOKEN_MINLIFE = 2 * MINSECS;
     public static function get_cloud_poodll_server()
     {
         $conf = get_config(constants::M_COMPONENT);
@@ -401,10 +405,9 @@ class utils
         // there should never be more steps than items
         // [hack] but there seem to be times when there are fewer( when an update_step_grade failed or didnt arrive),
         // so we also allow the final item. Though it's not ideal because we will have missed one or more
-        if (
-            $totalitems <= count($sessiondata->steps) ||
-            $stepdata->index == $totalitems - 1
-        ) {
+        // An item retried from the finish page changes a finished attempt, so that is graded again too.
+        $wascomplete = $latestattempt->status == constants::M_STATE_COMPLETE;
+        if ($wascomplete || $totalitems <= count($sessiondata->steps) || $stepdata->index == $totalitems - 1) {
             $newgrade = true;
             $latestattempt->sessionscore = self::calculate_session_score(
                 $sessiondata->steps,
@@ -436,6 +439,42 @@ class utils
 
         // return_to_page($result,$message,$returndata);
         return [$result, $message, $returndata];
+    }
+
+    /**
+     * Whether the learner may go back to single items of this attempt from the finish page.
+     *
+     * Retrying changes the finished attempt instead of starting a new one, so it is only allowed
+     * while the learner could still make a new attempt.
+     *
+     * @param \stdClass $moduleinstance the minilesson record
+     * @param \stdClass $attempt the attempt shown on the finish page
+     * @param bool $canattempt whether the learner may make a new attempt
+     * @return bool
+     */
+    public static function can_retry_items($moduleinstance, $attempt, $canattempt) {
+        return !empty($moduleinstance->itemretry) && $canattempt && is_object($attempt)
+            && $attempt->status == constants::M_STATE_COMPLETE;
+    }
+
+    /**
+     * Whether a step of an attempt still belongs to the item now at the same position in the lesson.
+     *
+     * Steps are stored by position, so if the lesson was changed after the attempt, the item there may be
+     * another one. Steps from before lessonitemid was recorded for every item can not be checked, and pass.
+     *
+     * @param \stdClass $step the step from the attempt's sessiondata
+     * @param \stdClass|null $quizitem the item's data from comprehensiontest::fetch_test_data_for_js()
+     * @return bool
+     */
+    public static function step_matches_item($step, $quizitem) {
+        if (empty($quizitem)) {
+            return false;
+        }
+        if (empty($step->lessonitemid)) {
+            return true;
+        }
+        return $step->lessonitemid == $quizitem->id;
     }
 
     // JSON stringify functions will make objects(not arrays) if keys are not sequential
@@ -587,6 +626,42 @@ class utils
         return json_last_error() == JSON_ERROR_NONE;
     }
 
+    /**
+     * Whether the chat agent can be used on this site at all.
+     *
+     * One question asked in one place: the tab, the entry point buttons and the web services all
+     * call this, so a site with the agent switched off or without a usable provider shows nothing
+     * rather than offering a panel that cannot answer.
+     *
+     * @return bool
+     */
+    public static function chatagent_available(): bool {
+        if (empty(get_config(constants::M_COMPONENT, 'chatagentenabled'))) {
+            return false;
+        }
+        return self::chatagent_driver()->is_available();
+    }
+
+    /**
+     * The chat agent provider this site is configured to use.
+     *
+     * The one place that turns the chatagentprovider setting into a driver, so a new provider
+     * means a new case here and a new class - and nothing else.
+     *
+     * @return \mod_minilesson\local\chatagent\provider_driver
+     */
+    public static function chatagent_driver() {
+        $provider = get_config(constants::M_COMPONENT, 'chatagentprovider');
+        switch ($provider) {
+            case 'ownkey':
+                return new \mod_minilesson\local\chatagent\gemini_driver();
+            default:
+                // Cloud Poodll is the default, and an unset or unrecognised setting falls back to
+                // it rather than failing, so a downgrade cannot leave the agent unable to start.
+                return new \mod_minilesson\local\chatagent\cloudpoodll_driver();
+        }
+    }
+
     // we use curl to fetch transcripts from AWS and Tokens from cloudpoodll
     // this is our helper
     public static function curl_fetch(
@@ -644,6 +719,69 @@ class utils
         header("Content-Type: application/sdp");
         echo $result;
         die();
+    }
+
+    /**
+     * The language AI feedback is given in, for free writing, free speaking and audio chat.
+     *
+     * @param string $feedbacksetting the item's feedback language setting: "target", "native" or a language code
+     * @param \stdClass $moduleinstance the minilesson record
+     * @param \stdClass $conf the minilesson config
+     * @return string a locale code, e.g. ja-JP
+     */
+    public static function fetch_aigrade_feedback_language($feedbacksetting, $moduleinstance, $conf) {
+        $feedbacklanguage = $feedbacksetting;
+        if ($feedbacklanguage == constants::AIGRADE_FEEDBACK_TARGET_LANGUAGE) {
+            $feedbacklanguage = $moduleinstance->ttslanguage;
+        } else if ($feedbacklanguage == constants::AIGRADE_FEEDBACK_NATIVE_LANGUAGE) {
+            $feedbacklanguage = $moduleinstance->nativelang;
+        }
+        // With no native language set ("--" is stored as '0'), feedback is in the target language.
+        if (empty($feedbacklanguage)) {
+            $feedbacklanguage = $moduleinstance->ttslanguage;
+        }
+
+        // The learner's own native language replaces the activity's, where the item gives feedback in the
+        // activity's native language: set to "native", or (in older items) to that language's code. An item
+        // set to the target language, or to any other language, keeps it.
+        $feedbackshort = self::fetch_short_lang($feedbacklanguage);
+        $tonative = $feedbacksetting == constants::AIGRADE_FEEDBACK_NATIVE_LANGUAGE
+            || ($feedbacksetting != constants::AIGRADE_FEEDBACK_TARGET_LANGUAGE
+                && !empty($moduleinstance->nativelang)
+                && $feedbackshort == self::fetch_short_lang($moduleinstance->nativelang));
+        if (!empty($conf->setnativelanguage) && !empty($moduleinstance->nativetranslation) && $tonative) {
+            $userprefdeflanguage = get_user_preferences(constants::NATIVELANG_PREF);
+            if (!empty($userprefdeflanguage)) {
+                // Poodll WordCards stores 2 letter codes, but Poodll AI expects a locale code.
+                $feedbacklanguage = self::lang_to_locale($userprefdeflanguage);
+            }
+        }
+
+        return $feedbacklanguage;
+    }
+
+    /**
+     * Call a Cloud Poodll web service function and return the JSON decoded response.
+     *
+     * @param string $functionname the web service function to call
+     * @param array $params parameters to pass to the web service function
+     * @return mixed JSON decoded response object, or false if credentials or token are unavailable
+     */
+    public static function call_cloudpoodll($functionname, $params = []) {
+        $conf = get_config(constants::M_COMPONENT);
+        if (empty($conf->apiuser) || empty($conf->apisecret)) {
+            return false;
+        }
+        $token = self::fetch_token($conf->apiuser, $conf->apisecret);
+        if (empty($token)) {
+            return false;
+        }
+        $url = self::get_cloud_poodll_server() . '/webservice/rest/server.php';
+        $params['wstoken'] = $token;
+        $params['wsfunction'] = $functionname;
+        $params['moodlewsrestformat'] = 'json';
+        $resp = self::curl_fetch($url, $params);
+        return json_decode($resp);
     }
 
     // This is called from the settings page and we do not want to make calls out to cloud.poodll.com on settings
@@ -997,17 +1135,9 @@ class utils
 
         // if we already have a token just use that
         $now = time();
-        $cache = \cache::make_from_params(
-            \cache_store::MODE_APPLICATION,
-            constants::M_COMPONENT,
-            "token",
-        );
-        $tokenobject = $cache->get("azuretoken" . "_" . $apiregion);
-        if (
-            $tokenobject &&
-            isset($tokenobject->validuntil) &&
-            $tokenobject->validuntil > $now
-        ) {
+        $cache = \cache::make_from_params(\cache_store::MODE_APPLICATION, constants::M_COMPONENT, 'token');
+        $tokenobject = $cache->get('azuretoken' . '_' . $apiregion);
+        if ($tokenobject && isset($tokenobject->validuntil) && $tokenobject->validuntil > $now + self::STREAMING_TOKEN_MINLIFE) {
             // For js we set the valid number of seconds.
             $tokenobject->validseconds = $tokenobject->validuntil - $now;
             return $tokenobject;
@@ -1057,9 +1187,78 @@ class utils
         }
     }
 
-    // Fetch the streaming token for the region and language
-    public static function fetch_streaming_token($poodllregion)
-    {
+    public static function fetch_cloudpoodll_audiochat_token($contextid, $voice, $disablevad, $resumehandle = '',
+        $silencedurationms = 0, $turnmode = '', $model = '', $inputlanguage = '', $tools = '') {
+
+        $cloudpoodlltoken = false;
+        $conf = get_config(constants::M_COMPONENT);
+        if (!empty($conf->apiuser) && !empty($conf->apisecret)) {
+            $cloudpoodlltoken = self::fetch_token($conf->apiuser, $conf->apisecret);
+        }
+        if (!$cloudpoodlltoken || empty($cloudpoodlltoken)) {
+            return false;
+        }
+
+        // Poodll region.
+        $poodllregion = $conf->awsregion;
+
+        // The REST API we are calling.
+        $functionname = 'local_cpapi_fetch_geminilive_token';
+
+        // log.debug(params);
+        $params = [];
+        $params['wstoken'] = $cloudpoodlltoken;
+        $params['wsfunction'] = $functionname;
+        $params['moodlewsrestformat'] = 'json';
+        $params['region'] = $poodllregion;
+        $params['voice'] = $voice;
+        $params['disablevad'] = $disablevad;
+        // How the turn is delimited, and how long a pause ends it in auto mode. The
+        // cloud endpoint bakes both into the token; disablevad is still sent so an
+        // older cloud server that does not know these two keeps working.
+        $params['silencedurationms'] = $silencedurationms;
+        $params['turnmode'] = $turnmode;
+        // Resume handle for session resumption; the cloud endpoint must bake this
+        // into the token's bidiGenerateContentSetup for the Constrained endpoint.
+        if ($resumehandle !== '') {
+            $params['resumehandle'] = $resumehandle;
+        }
+        // The Gemini Live model the admin chose, and the language hint for the transcript
+        // of the student's speech. The cloud endpoint bakes both into the token and returns
+        // them with it, so the client's setup matches. Sent only when set, but a cloud server
+        // that predates them rejects unknown keys, so it must be updated first.
+        if ($model !== '') {
+            $params['model'] = $model;
+        }
+        if ($inputlanguage !== '') {
+            $params['inputlanguage'] = $inputlanguage;
+        }
+        // The AI's tools (comma separated names, e.g. "show_media,end_chat"). The cloud endpoint must
+        // bake their declarations into the token: the Constrained endpoint drops tools the client
+        // declares itself. Sent only when the item uses tools, as an older cloud server rejects the key.
+        if ($tools !== '') {
+            $params['tools'] = $tools;
+        }
+
+        $serverurl = self::get_cloud_poodll_server() . '/webservice/rest/server.php';
+        $response = self::curl_fetch($serverurl, $params);
+
+        if (!self::is_json($response)) {
+            return false;
+        } else {
+            $payloadobject = json_decode($response);
+            if (isset($payloadobject->returnCode) && $payloadobject->returnCode == 0 && isset($payloadobject->returnMessage)) {
+                $thetoken = $payloadobject->returnMessage;
+                return $thetoken;
+            } else {
+                return false;
+            }
+        }
+    }
+
+
+    // Fetch the streaming token for the region and language.
+    public static function fetch_streaming_token($poodllregion) {
         global $CFG;
 
         // Where token can be fetched from cloudpoodll we do that.
@@ -1078,17 +1277,9 @@ class utils
 
         // If we already have a token just use that.
         $now = time();
-        $cache = \cache::make_from_params(
-            \cache_store::MODE_APPLICATION,
-            constants::M_COMPONENT,
-            "token",
-        );
-        $tokenobject = $cache->get($tokentype . "token" . "_" . $poodllregion);
-        if (
-            $tokenobject &&
-            isset($tokenobject->validuntil) &&
-            $tokenobject->validuntil > $now
-        ) {
+        $cache = \cache::make_from_params(\cache_store::MODE_APPLICATION, constants::M_COMPONENT, 'token');
+        $tokenobject = $cache->get($tokentype . 'token' . '_' . $poodllregion);
+        if ($tokenobject && isset($tokenobject->validuntil) && $tokenobject->validuntil > $now + self::STREAMING_TOKEN_MINLIFE) {
             // For js we set the valid number of seconds
             $tokenobject->validseconds = $tokenobject->validuntil - $now;
             return $tokenobject;
@@ -1158,9 +1349,9 @@ class utils
             case "chinaeast2":
                 return "chinaeast2";
 
-            case "capetown":
-            case "southafricanorth":
-            //      return 'southafricanorth';
+            case 'capetown':
+            case 'southafricanorth':
+                // return 'southafricanorth';
 
             case "bahrain":
             case "dublin":
@@ -1211,17 +1402,9 @@ class utils
             $msregion = "eastus";
         }
 
-        $cache = \cache::make_from_params(
-            \cache_store::MODE_APPLICATION,
-            constants::M_COMPONENT,
-            "token",
-        );
-        $tokenobject = $cache->get("msspeechtoken" . "_" . $msregion);
-        if (
-            $tokenobject &&
-            isset($tokenobject->validuntil) &&
-            $tokenobject->validuntil > $now
-        ) {
+        $cache = \cache::make_from_params(\cache_store::MODE_APPLICATION, constants::M_COMPONENT, 'token');
+        $tokenobject = $cache->get('msspeechtoken' . '_' . $msregion);
+        if ($tokenobject && isset($tokenobject->validuntil) && $tokenobject->validuntil > $now + self::STREAMING_TOKEN_MINLIFE) {
             // For js we set the valid number of seconds
             $tokenobject->validseconds = $tokenobject->validuntil - $now;
             return $tokenobject;
@@ -1311,35 +1494,16 @@ class utils
             MUST_EXIST,
         );
 
-        // Feedback language for AI instructions
-        $feedbacklanguage = $item->{constants::AIGRADE_FEEDBACK_LANGUAGE};
-        if ($conf->setnativelanguage) {
-            $userprefdeflanguage = get_user_preferences(
-                constants::NATIVELANG_PREF,
-            );
-            if (!empty($userprefdeflanguage)) {
-                // the WC language is 2 char but Poodll AI expects a locale code
-                $wclanguage = self::lang_to_locale($userprefdeflanguage);
-                // if we did get a locale code lets use that.
-                if (
-                    $wclanguage !== $userprefdeflanguage &&
-                    $wclanguage !== $feedbacklanguage
-                ) {
-                    $feedbacklanguage = $wclanguage;
-                }
-            }
-        }
+        $feedbacklanguage = self::fetch_aigrade_feedback_language(
+            $item->{constants::AIGRADE_FEEDBACK_LANGUAGE},
+            $moduleinstance,
+            $conf
+        );
 
         // AI Grade
         $maxmarks = $item->{constants::TOTALMARKS};
-        switch ($item->type) {
-            case constants::TYPE_FREEWRITING:
-                $isspeech = false;
-                break;
-            case constants::TYPE_FREESPEAKING:
-            default:
-                $isspeech = true;
-        }
+        $itemtypeclass = self::fetch_itemtype_classname($item->type);
+        $isspeech = $itemtypeclass ? $itemtypeclass::ai_grade_uses_speech() : true;
         $instructions = new \stdClass();
         $instructions->feedbackscheme = $item->{constants::AIGRADE_FEEDBACK};
         $instructions->feedbacklanguage = $feedbacklanguage;
@@ -1347,54 +1511,23 @@ class utils
         $instructions->maxmarks = $maxmarks;
         $instructions->questiontext = strip_tags($item->itemtext);
         $instructions->modeltext = $item->{constants::AIGRADE_MODELANSWER};
-        $search = ["{topic}", "{ai data1}", "{ai data2}"];
-        $replace = [];
-        switch ($item->type) {
-            case constants::TYPE_FREEWRITING:
-                $replace = [
-                    $item->{constants::FREEWRITING_TOPIC},
-                    $item->{constants::FREEWRITING_AIDATA1},
-                    $item->{constants::FREEWRITING_AIDATA2},
-                ];
-                break;
-            case constants::TYPE_FREESPEAKING:
-                $replace = [
-                    $item->{constants::FREESPEAKING_TOPIC},
-                    $item->{constants::FREESPEAKING_AIDATA1},
-                    $item->{constants::FREESPEAKING_AIDATA2},
-                ];
-                break;
-            case constants::TYPE_AUDIOCHAT:
-                // Audio Chat probably never arrives here. It works internally with the RTC streaming API.
-                // Leaving this code here, but probably dead.
-                $search[] = "{student submission}";
-                // Fetch item class instance from item db record.
-                $audiochatinstance = new local\itemtype\item_audiochat(
-                    $item,
-                    $moduleinstance,
-                    $cm,
-                );
-                $studentsubmission = $audiochatinstance->fetch_student_submission();
-                $replace = [
-                    $item->{constants::AUDIOCHAT_TOPIC},
-                    $item->{constants::AUDIOCHAT_AIDATA1},
-                    $item->{constants::AUDIOCHAT_AIDATA2},
-                    $studentsubmission ? $studentsubmission : "",
-                ];
-                break;
+
+        $instance = self::fetch_item_from_itemrecord($item, $moduleinstance);
+        $instance->prepare_instructions_for_ai_grade($instructions);
+
+        // The grader is told the feedback language as a code, which it turns into a language name.
+        // "easy en-US" would not survive that, so the easy version is asked for in the prompt text instead.
+        $promptfeedbacklanguage = self::fetch_feedback_language($feedbacklanguage, $moduleinstance->ttslanguage);
+        $instructions->feedbackscheme = str_replace(
+            '{feedback language}',
+            $promptfeedbacklanguage,
+            (string) $instructions->feedbackscheme
+        );
+        if (trim($instructions->feedbackscheme) !== '' && $promptfeedbacklanguage !== $feedbacklanguage) {
+            $instructions->feedbackscheme = rtrim($instructions->feedbackscheme)
+                . ' Give feedback in ' . $promptfeedbacklanguage . '.';
         }
-        if (!empty($replace)) {
-            $instructions->feedbackscheme = str_replace(
-                $search,
-                $replace,
-                (string) $instructions->feedbackscheme,
-            );
-            $instructions->markscheme = str_replace(
-                $search,
-                $replace,
-                (string) $instructions->markscheme,
-            );
-        }
+
         $cmcontext = context_module::instance($cm->id);
         $aigraderesults = self::fetch_ai_grade(
             $cmcontext->id,
@@ -1444,9 +1577,15 @@ class utils
             $aigraderesults->grammarerrors = $grammarerrors;
             $aigraderesults->grammarmatches = $grammarmatches;
             $aigraderesults->insertioncount = $insertioncount;
-            // For right to left languages we want to add the RTL direction and right justify.
-            if (self::is_rtl($feedbacklanguage)) {
-                $aigraderesults->rtl = constants::M_CLASS . "_rtl";
+        }
+        // The student's text and the corrections are in the lesson language, so they are shown in
+        // its direction (see get_text_direction()). The feedback direction comes from the feedback
+        // itself, because the AI does not always write in the language it was asked for.
+        if ($aigraderesults) {
+            $aigraderesults->contentdir = self::get_text_direction($moduleinstance->ttslanguage);
+            $aigraderesults->contentlang = $moduleinstance->ttslanguage;
+            if (!empty($aigraderesults->feedback)) {
+                $aigraderesults->feedbackdir = self::detect_text_direction($aigraderesults->feedback, $feedbacklanguage);
             }
         }
 
@@ -1497,107 +1636,155 @@ class utils
         }
     }
 
+    /**
+     * The writing direction of a language, for an HTML dir attribute.
+     *
+     * Lesson text should get its direction from a dir attribute, never from a CSS direction rule.
+     * On a right to left site Moodle flips every CSS direction rule in the theme, plugin styles
+     * included, so a rule cannot keep a passage left to right, or right to left, on all sites.
+     * The dir attribute is not touched, and the browser lays out text and punctuation from it.
+     *
+     * @param string $language A language code, e.g. en-US or ar-SA.
+     * @return string 'rtl' or 'ltr'
+     */
+    public static function get_text_direction($language) {
+        return self::is_rtl($language) ? 'rtl' : 'ltr';
+    }
+
+    /**
+     * The writing direction of AI feedback, for an HTML dir attribute.
+     *
+     * The AI does not always write in the language it was asked for, so that language alone cannot
+     * decide. Nor can dir="auto", which goes by the first letter: Arabic feedback often starts with a
+     * quoted English phrase. So we count letters, and lean towards the requested language: feedback
+     * asked for in a right to left language stays right to left while a fifth of its letters are in a
+     * right to left script (the rest being quoted examples); otherwise it takes a majority.
+     *
+     * @param string|array $text The text, or a list of lines.
+     * @param string $language The language the feedback was asked for, e.g. ar-SA.
+     * @return string 'rtl' or 'ltr'
+     */
+    public static function detect_text_direction($text, $language = '') {
+        if (is_array($text)) {
+            $text = implode(' ', array_filter($text, 'is_string'));
+        }
+        $text = (string) $text;
+        // Hebrew, Arabic, Syriac, Thaana, NKo and the other right to left scripts up to U+08FF,
+        // plus the Hebrew and Arabic presentation forms.
+        $rtlletters = preg_match_all('/[\x{0590}-\x{08FF}\x{FB1D}-\x{FDFF}\x{FE70}-\x{FEFF}]/u', $text);
+        $allletters = preg_match_all('/\p{L}/u', $text);
+        if ($allletters == 0) {
+            return self::get_text_direction($language);
+        }
+        $threshold = self::is_rtl($language) ? 0.2 : 0.5;
+        return $rtlletters / $allletters > $threshold ? 'rtl' : 'ltr';
+    }
+
     // This function takes the 2-character language code ($lang) as input and returns the corresponding locale code.
     public static function lang_to_locale($lang)
     {
         switch ($lang) {
-            case "ar":
-                return "ar-AE"; // Assuming Arabic (Modern Standard) is the default
-            case "en":
-                return "en-US"; // Assuming US English is the default
-            case "es":
-                return "es-ES"; // Assuming Spanish (Spain) is the default
-            case "fr":
-                return "fr-FR"; // Assuming French (France) is the default
-            case "id":
-                return "id-ID"; // Assuming Indonesian (Indonesia) is the default
-            case "ja":
-                return "ja-JP"; // Assuming Japanese (Japan) is the default
-            case "ko":
-                return "ko-KR"; // Assuming Korean (South Korea) is the default
-            case "pt":
-                return "pt-BR"; // Assuming Brazilian Portuguese is the default
-            case "ru":
-            case "rus":
-                return "ru-RU"; // Assuming Russian (Russia) is the default
-            case "zh":
-                return "zh-CN"; // Assuming Chinese (Simplified, China) is the default
-            case "zh_tw":
-                return "zh-TW"; // Assuming Chinese (Traditional, Taiwan) is the default
-            case "af":
-                return "af-ZA"; // Assuming Afrikaans (South Africa) is the default
-            case "bn":
-                return "bn-BD"; // Assuming Bengali (Bangladesh) is the default
-            case "bs":
-                return "bs-Latn-BA"; // Assuming Bosnian (Latin, Bosnia and Herzegovina) is the default
-            case "bg":
-                return "bg-BG"; // Assuming Bulgarian (Bulgaria) is the default
-            case "ca":
-                return "ca-ES"; // Assuming Catalan (Spain) is the default
-            case "hr":
-                return "hr-HR"; // Assuming Croatian (Croatia) is the default
-            case "cs":
-                return "cs-CZ"; // Assuming Czech (Czech Republic) is the default
-            case "da":
-                return "da-DK"; // Assuming Danish (Denmark) is the default
-            case "nl":
-                return "nl-NL"; // Assuming Dutch (Netherlands) is the default
-            case "fi":
-                return "fi-FI"; // Assuming Finnish (Finland) is the default
-            case "de":
-                return "de-DE"; // Assuming German (Germany) is the default
-            case "el":
-                return "el-GR"; // Assuming Greek (Greece) is the default
-            case "ht":
-                return "ht-HT"; // Assuming Haitian Creole (Haiti) is the default
-            case "he":
-                return "he-IL"; // Assuming Hebrew (Israel) is the default
-            case "hi":
-                return "hi-IN"; // Assuming Hindi (India) is the default
-            case "hu":
-                return "hu-HU"; // Assuming Hungarian (Hungary) is the default
-            case "is":
-                return "is-IS"; // Assuming Icelandic (Iceland) is the default
-            case "it":
-                return "it-IT"; // Assuming Italian (Italy) is the default
-            case "lv":
-                return "lv-LV"; // Assuming Latvian (Latvia) is the default
-            case "lt":
-                return "lt-LT"; // Assuming Lithuanian (Lithuania) is the default
-            case "ms":
-                return "ms-MY"; // Assuming Malay (Malaysia) is the default
-            case "mt":
-                return "mt-MT"; // Assuming Maltese (Malta) is the default
-            case "nb":
-                return "nb-NO"; // Assuming Norwegian Bokmål (Norway) is the default
-            case "fa":
-                return "fa-IR"; // Assuming Persian (Iran) is the default
-            case "pl":
-                return "pl-PL"; // Assuming Polish (Poland) is the default
-            case "ro":
-                return "ro-RO"; // Assuming Romanian (Romania) is the default
-            case "sr":
-                return "sr-Latn-RS"; // Assuming Serbian (Latin, Serbia) is the default
-            case "sk":
-                return "sk-SK"; // Assuming Slovak (Slovakia) is the default
-            case "sl":
-                return "sl-SI"; // Assuming Slovenian (Slovenia) is the default
-            case "sw":
-                return "sw-KE"; // Assuming Swahili (Kenya) is the default
-            case "sv":
-                return "sv-SE"; // Assuming Swedish (Sweden) is the default
-            case "ta":
-                return "ta-IN"; // Assuming Tamil (India) is the default
-            case "tr":
-                return "tr-TR"; // Assuming Turkish (Turkey) is the default
-            case "uk":
-                return "uk-UA"; // Assuming Ukrainian (Ukraine) is the default
-            case "ur":
-                return "ur-PK"; // Assuming Urdu (Pakistan) is the default
-            case "cy":
-                return "cy-GB"; // Assuming Welsh (United Kingdom) is the default
-            case "vi":
-                return "vi-VN"; // Assuming Vietnamese (Vietnam) is the default
+            case 'ar':
+                return 'ar-AE'; // Assuming Arabic (Modern Standard) is the default
+            case 'en':
+                return 'en-US'; // Assuming US English is the default
+            case 'es':
+                return 'es-ES'; // Assuming Spanish (Spain) is the default
+            case 'fr':
+                return 'fr-FR'; // Assuming French (France) is the default
+            case 'id':
+                return 'id-ID'; // Assuming Indonesian (Indonesia) is the default
+            case 'ja':
+                return 'ja-JP'; // Assuming Japanese (Japan) is the default
+            case 'ko':
+                return 'ko-KR'; // Assuming Korean (South Korea) is the default
+            case 'pt':
+                return 'pt-BR'; // Assuming Brazilian Portuguese is the default
+            case 'ru':
+            case 'rus':
+                return 'ru-RU'; // Assuming Russian (Russia) is the default
+            case 'zh':
+                return 'zh-CN'; // Assuming Chinese (Simplified, China) is the default
+            case 'zh_tw':
+                return 'zh-TW'; // Assuming Chinese (Traditional, Taiwan) is the default
+            case 'af':
+                return 'af-ZA'; // Assuming Afrikaans (South Africa) is the default
+            case 'bn':
+                return 'bn-BD'; // Assuming Bengali (Bangladesh) is the default
+            case 'bs':
+                return 'bs-Latn-BA'; // Assuming Bosnian (Latin, Bosnia and Herzegovina) is the default
+            case 'bg':
+                return 'bg-BG'; // Assuming Bulgarian (Bulgaria) is the default
+            case 'ca':
+                return 'ca-ES'; // Assuming Catalan (Spain) is the default
+            case 'hr':
+                return 'hr-HR'; // Assuming Croatian (Croatia) is the default
+            case 'cs':
+                return 'cs-CZ'; // Assuming Czech (Czech Republic) is the default
+            case 'da':
+                return 'da-DK'; // Assuming Danish (Denmark) is the default
+            case 'nl':
+                return 'nl-NL'; // Assuming Dutch (Netherlands) is the default
+            case 'fi':
+                return 'fi-FI'; // Assuming Finnish (Finland) is the default
+            case 'de':
+                return 'de-DE'; // Assuming German (Germany) is the default
+            case 'el':
+                return 'el-GR'; // Assuming Greek (Greece) is the default
+            case 'ht':
+                return 'ht-HT'; // Assuming Haitian Creole (Haiti) is the default
+            case 'he':
+                return 'he-IL'; // Assuming Hebrew (Israel) is the default
+            case 'hi':
+                return 'hi-IN'; // Assuming Hindi (India) is the default
+            case 'hu':
+                return 'hu-HU'; // Assuming Hungarian (Hungary) is the default
+            case 'is':
+                return 'is-IS'; // Assuming Icelandic (Iceland) is the default
+            case 'it':
+                return 'it-IT'; // Assuming Italian (Italy) is the default
+            case 'lv':
+                return 'lv-LV'; // Assuming Latvian (Latvia) is the default
+            case 'lt':
+                return 'lt-LT'; // Assuming Lithuanian (Lithuania) is the default
+            case 'ms':
+                return 'ms-MY'; // Assuming Malay (Malaysia) is the default
+            case 'mt':
+                return 'mt-MT'; // Assuming Maltese (Malta) is the default
+            case 'nb':
+                return 'nb-NO'; // Assuming Norwegian Bokmål (Norway) is the default
+            case 'fa':
+                return 'fa-IR'; // Assuming Persian (Iran) is the default
+            case 'pl':
+                return 'pl-PL'; // Assuming Polish (Poland) is the default
+            case 'ro':
+                return 'ro-RO'; // Assuming Romanian (Romania) is the default
+            case 'sr':
+                return 'sr-Latn-RS'; // Assuming Serbian (Latin, Serbia) is the default
+            case 'sk':
+                return 'sk-SK'; // Assuming Slovak (Slovakia) is the default
+            case 'sl':
+                return 'sl-SI'; // Assuming Slovenian (Slovenia) is the default
+            case 'sw':
+                return 'sw-KE'; // Assuming Swahili (Kenya) is the default
+            case 'sv':
+                return 'sv-SE'; // Assuming Swedish (Sweden) is the default
+            case 'ta':
+                return 'ta-IN'; // Assuming Tamil (India) is the default
+            case 'tr':
+                return 'tr-TR'; // Assuming Turkish (Turkey) is the default
+            case 'uk':
+                return 'uk-UA'; // Assuming Ukrainian (Ukraine) is the default
+            case 'ur':
+                return 'ur-PK'; // Assuming Urdu (Pakistan) is the default
+            case 'cy':
+                return 'cy-GB'; // Assuming Welsh (United Kingdom) is the default
+            case 'vi':
+                return 'vi-VN'; // Assuming Vietnamese (Vietnam) is the default
+            case 'so':
+                return 'so-SO'; // Somali.
+            case 'ti':
+                return 'ti-ER'; // Assuming Tigrinya (Eritrea) is the default.
             default:
                 return $lang; // If no match, return the original lang code
         }
@@ -2254,13 +2441,196 @@ class utils
 
         return $data;
     }
-    public static function pack_ttsdialogopts($data)
-    {
+    /**
+     * Read a reading passage glossary written as lines: "term|definition" or "term|definition|other forms",
+     * with the other forms (other spellings that show the same entry) separated by commas.
+     *
+     * Lines with no term or no definition are skipped, and a term listed twice keeps its first entry.
+     *
+     * @param string|array|null $raw the lines, as text or as an array of lines
+     * @return array of ['term' => string, 'definition' => string, 'forms' => string[]]
+     */
+    public static function parse_readingpassage_glossary($raw): array {
+        if (is_array($raw) || is_object($raw)) {
+            $raw = implode("\n", array_map('strval', (array) $raw));
+        }
+        $entries = [];
+        $seen = [];
+        foreach (preg_split('/\R/u', (string) $raw) as $line) {
+            $parts = explode('|', $line);
+            $term = self::super_trim(strip_tags($parts[0]));
+            $forms = [];
+            if (count($parts) >= 3) {
+                $forms = self::clean_readingpassage_forms(explode(',', array_pop($parts)), $term);
+            }
+            $definition = self::super_trim(strip_tags(implode('|', array_slice($parts, 1))));
+            if ($term === '' || $definition === '') {
+                continue;
+            }
+            $key = \core_text::strtolower($term);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $entries[] = ['term' => $term, 'definition' => $definition, 'forms' => $forms];
+            if (count($entries) >= constants::READINGPASSAGE_MAXGLOSSARY) {
+                break;
+            }
+        }
+        return $entries;
+    }
+
+    /**
+     * Tidy the other forms of a glossary term: no tags, no empty ones, no repeats and not the term itself.
+     *
+     * @param array $forms the forms as given
+     * @param string $term the term they belong to
+     * @return string[]
+     */
+    protected static function clean_readingpassage_forms(array $forms, string $term): array {
+        $clean = [];
+        $seen = [\core_text::strtolower($term) => true];
+        foreach ($forms as $form) {
+            if (!is_scalar($form)) {
+                continue;
+            }
+            $form = self::super_trim(strip_tags((string) $form));
+            $key = \core_text::strtolower($form);
+            if ($form === '' || isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $clean[] = $form;
+        }
+        return $clean;
+    }
+
+    /**
+     * Write reading passage glossary entries as lines, the way parse_readingpassage_glossary() reads them.
+     *
+     * @param array $entries of ['term' => string, 'definition' => string, 'forms' => string[]]
+     * @return string one entry per line
+     */
+    public static function readingpassage_glossary_lines(array $entries): string {
+        $lines = [];
+        foreach ($entries as $entry) {
+            $line = $entry['term'] . '|' . $entry['definition'];
+            if (!empty($entry['forms'])) {
+                $line .= '|' . implode(', ', $entry['forms']);
+            } else if (strpos($entry['definition'], '|') !== false) {
+                // The last pipe of a line with two or more starts the other forms, so say there are none.
+                $line .= '|';
+            }
+            $lines[] = $line;
+        }
+        return implode(PHP_EOL, $lines);
+    }
+
+    /**
+     * A reading passage as HTML. Editor content is stored as HTML, but imported content may be plain text:
+     * blank lines are then paragraph breaks (the paragraph numbers need real paragraphs) and other line
+     * ends are line breaks.
+     *
+     * @param string $passage the passage as stored
+     * @return string HTML
+     */
+    public static function readingpassage_html(string $passage): string {
+        if (preg_match('~<(p|br|div|h[1-6]|ul|ol|li|blockquote|table)\b~i', $passage)) {
+            return $passage;
+        }
+        $paragraphs = preg_split('/\R\s*\R/u', trim($passage), -1, PREG_SPLIT_NO_EMPTY);
+        return implode('', array_map(function ($paragraph) {
+            return '<p>' . nl2br(trim($paragraph)) . '</p>';
+        }, $paragraphs));
+    }
+
+    /**
+     * The reading passage glossary entries stored in an item's packed options.
+     *
+     * @param \stdClass $itemrecord the item's row
+     * @return array of ['term' => string, 'definition' => string, 'forms' => string[]]
+     */
+    public static function get_readingpassage_glossary($itemrecord): array {
+        $packed = $itemrecord->{constants::READINGPASSAGEOPTS} ?? null;
+        if (empty($packed) || !self::is_json($packed)) {
+            return [];
+        }
+        $opts = json_decode($packed);
+        if (!is_object($opts) || empty($opts->glossary) || !is_array($opts->glossary)) {
+            return [];
+        }
+        $entries = [];
+        foreach ($opts->glossary as $entry) {
+            $term = self::super_trim((string) ($entry->term ?? ''));
+            $definition = self::super_trim((string) ($entry->definition ?? ''));
+            if ($term === '' || $definition === '') {
+                continue;
+            }
+            $forms = self::clean_readingpassage_forms((array) ($entry->forms ?? []), $term);
+            $entries[] = ['term' => $term, 'definition' => $definition, 'forms' => $forms];
+        }
+        return $entries;
+    }
+
+    /**
+     * Pack the reading passage options (glossary, height, paragraph numbers, mark all) into JSON for the DB.
+     * Options that are not set get their defaults.
+     *
+     * @param \stdClass $data holds the unpacked options (see unpack_readingpassageopts())
+     * @return string JSON
+     */
+    public static function pack_readingpassageopts($data) {
+        $opts = new \stdClass();
+        $opts->glossary = self::parse_readingpassage_glossary($data->{constants::READINGPASSAGEGLOSSARY} ?? '');
+        $height = $data->{constants::READINGPASSAGEHEIGHT} ?? null;
+        if ($height === null || $height === '' || !is_numeric($height)) {
+            $height = constants::READINGPASSAGE_DEFAULTHEIGHT;
+        }
+        $height = (int) $height;
+        if ($height > 0) {
+            $height = max(constants::READINGPASSAGE_MINHEIGHT, $height);
+        } else {
+            $height = 0;
+        }
+        $opts->height = $height;
+        $opts->paranumbers = empty($data->{constants::READINGPASSAGEPARANUMBERS}) ? 0 : 1;
+        $markall = $data->{constants::READINGPASSAGEMARKALL} ?? 1;
+        $opts->markall = empty($markall) ? 0 : 1;
+        return json_encode($opts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * Unpack the reading passage options onto the record, one property per option. Unlike the TTS passage,
+     * this always sets every option (the defaults when nothing is stored), so that an export can tell a
+     * default from a set value.
+     *
+     * @param \stdClass $data the item's row, or form data made from it
+     * @return \stdClass the same object, with the options set
+     */
+    public static function unpack_readingpassageopts($data) {
+        $opts = null;
+        $packed = $data->{constants::READINGPASSAGEOPTS} ?? null;
+        if (!empty($packed) && self::is_json($packed)) {
+            $opts = json_decode($packed);
+        }
+        if (!is_object($opts)) {
+            $opts = new \stdClass();
+        }
+        $glossary = self::readingpassage_glossary_lines(self::get_readingpassage_glossary($data));
+        // An empty glossary is null, the "nothing here" that an export of a list of lines expects.
+        $data->{constants::READINGPASSAGEGLOSSARY} = $glossary === '' ? null : $glossary;
+        $data->{constants::READINGPASSAGEHEIGHT} = isset($opts->height)
+            ? (int) $opts->height : constants::READINGPASSAGE_DEFAULTHEIGHT;
+        $data->{constants::READINGPASSAGEPARANUMBERS} = empty($opts->paranumbers) ? 0 : 1;
+        $data->{constants::READINGPASSAGEMARKALL} = (isset($opts->markall) && empty($opts->markall)) ? 0 : 1;
+        return $data;
+    }
+
+    public static function pack_ttsdialogopts($data) {
         $opts = new \stdClass();
         // more overcaution
-        if (isset($opts->{constants::TTSDIALOGVISIBLE})) {
-            $opts->{constants::TTSDIALOGVISIBLE} =
-                $data->{constants::TTSDIALOGVISIBLE};
+        if (isset($data->{constants::TTSDIALOGVISIBLE})) {
+            $opts->{constants::TTSDIALOGVISIBLE} = $data->{constants::TTSDIALOGVISIBLE};
         } else {
             $opts->{constants::TTSDIALOGVISIBLE} = false;
         }
@@ -2276,6 +2646,13 @@ class utils
             } else {
                 $opts->{$slot} = "Salli";
             }
+        }
+
+        // Speaker labels. Store blank when not set; a blank label falls back to the
+        // speakera/b/c language string at display time.
+        $labelslots = [constants::TTSDIALOGLABELA, constants::TTSDIALOGLABELB, constants::TTSDIALOGLABELC];
+        foreach ($labelslots as $slot) {
+            $opts->{$slot} = isset($data->{$slot}) ? trim($data->{$slot}) : '';
         }
 
         $optsjson = json_encode($opts);
@@ -2307,6 +2684,12 @@ class utils
             } else {
                 $data->{$slot} = "Salli";
             }
+        }
+
+        // Speaker labels (may be absent on older records; default to blank).
+        $labelslots = [constants::TTSDIALOGLABELA, constants::TTSDIALOGLABELB, constants::TTSDIALOGLABELC];
+        foreach ($labelslots as $slot) {
+            $data->{$slot} = isset($opts->{$slot}) ? $opts->{$slot} : '';
         }
 
         return $data;
@@ -2357,8 +2740,36 @@ class utils
         }
     }
 
-    public static function fetch_auto_voice($langcode)
-    {
+    /**
+     * Whether a TTS voice suits a lesson's TTS language: it is one of that language's voices, or of the same
+     * language in another region (an en-GB voice suits an en-US lesson). A voice code we do not know, and a
+     * lesson language with no voice list, are given the benefit of the doubt.
+     *
+     * @param string|null $voicecode the stored voice code
+     * @param string|null $langcode the lesson's TTS language, e.g. en-US
+     * @return bool
+     */
+    public static function voice_fits_language($voicecode, $langcode): bool {
+        $voicecode = (string) $voicecode;
+        $langcode = (string) $langcode;
+        if ($voicecode === '' || !isset(constants::ALL_VOICES[$langcode])) {
+            return true;
+        }
+        $base = strtolower(strtok($langcode, '-_'));
+        $known = false;
+        foreach (constants::ALL_VOICES as $lang => $langvoices) {
+            if (!isset($langvoices[$voicecode])) {
+                continue;
+            }
+            $known = true;
+            if (strtolower(strtok((string) $lang, '-_')) === $base) {
+                return true;
+            }
+        }
+        return !$known;
+    }
+
+    public static function fetch_auto_voice($langcode) {
         $showall = false;
         $voices = self::get_tts_voices($langcode, $showall);
         $autoindex = array_rand($voices);
@@ -2787,8 +3198,65 @@ class utils
         ];
     }
 
-    public static function has_compact_layout($langcode)
-    {
+    /**
+     * Languages a learner can pick as their first language.
+     *
+     * This is the taught-language list plus languages we can only translate into, not teach in.
+     * They are kept out of get_lang_options() because that list also drives the TTS voice pickers,
+     * the speech tester and the item forms, where a language with no voices does not belong.
+     *
+     * @return array of language code => display name
+     */
+    public static function get_nativelang_options() {
+        $langs = [];
+        // Walk the taught languages so the extra ones can be slotted into alphabetical order,
+        // rather than landing at the end of the list where nobody would look for them.
+        foreach (self::get_lang_options() as $langcode => $langname) {
+            $langs[$langcode] = $langname;
+            // No TTS or speech recognition for these, so they are offered as a first language only.
+            if ($langcode === constants::M_LANG_TEIN) {
+                $langs[constants::M_LANG_TIER] = get_string('ti-er', constants::M_COMPONENT);
+            }
+            if ($langcode === constants::M_LANG_ZHCN) {
+                $langs[constants::M_LANG_ZHTW] = get_string('zh-tw', constants::M_COMPONENT);
+            }
+        }
+        return $langs;
+    }
+
+    /**
+     * The language to ask AI to write feedback in, for use inside a prompt.
+     *
+     * Some schools do not want the learner's first language used, so they set it to the target
+     * language. Feedback is then in the language being learned, so we ask for an easy version of it
+     * that the learner can follow. Only use this for prompt text: translation, RTL checks and anything
+     * that maps a language code to a name need the plain code.
+     *
+     * @param string $nativelang the learner's native language code, '' or '0' if not set
+     * @param string $targetlang the language the lesson teaches
+     * @return string the native language code, or "easy <targetlang>" if both are the same language
+     *                or the native language is not set
+     */
+    public static function fetch_feedback_language($nativelang, $targetlang) {
+        $nativelang = (string) $nativelang;
+        $targetlang = (string) $targetlang;
+        if ($targetlang === '') {
+            return $nativelang;
+        }
+        // The '0' value is the "--" option: no native language, so we use the target language.
+        if ($nativelang === '' || $nativelang === '0') {
+            return 'easy ' . $targetlang;
+        }
+        // Compare the base language, so that en-GB and en-US count as the same.
+        $basenative = strtolower(explode('-', $nativelang)[0]);
+        $basetarget = strtolower(explode('-', $targetlang)[0]);
+        if ($basenative === $basetarget) {
+            return 'easy ' . $targetlang;
+        }
+        return $nativelang;
+    }
+
+    public static function has_compact_layout($langcode) {
         return array_key_exists($langcode, constants::KEYBOARD_LAYOUT_COMPACT);
     }
 
@@ -2805,42 +3273,44 @@ class utils
         // return an array of short language codes and the most common 4 letter lang codes for each
         // we need this mainly for matching moodle lang codes to minilesson lang codes
         return [
-            "ar" => constants::M_LANG_ARAE,
-            "eu" => constants::M_LANG_EUES,
-            "bg" => constants::M_LANG_BGBG,
-            "hr" => constants::M_LANG_HRHR,
-            "zh" => constants::M_LANG_ZHCN,
-            "cs" => constants::M_LANG_CSCZ,
-            "cr" => constants::M_LANG_CRCA,
-            "da" => constants::M_LANG_DADK,
-            "nl" => constants::M_LANG_NLNL,
-            "en" => constants::M_LANG_ENUS,
-            "fi" => constants::M_LANG_FIFI,
-            "fr" => constants::M_LANG_FRFR,
-            "de" => constants::M_LANG_DEDE,
-            "hi" => constants::M_LANG_HIIN,
-            "el" => constants::M_LANG_ELGR,
-            "he" => constants::M_LANG_HEIL,
-            "hu" => constants::M_LANG_HUHU,
-            "id" => constants::M_LANG_IDID,
-            "is" => constants::M_LANG_ISIS,
-            "it" => constants::M_LANG_ITIT,
-            "ja" => constants::M_LANG_JAJP,
-            "ko" => constants::M_LANG_KOKR,
-            "lt" => constants::M_LANG_LTLT,
-            "lv" => constants::M_LANG_LVLV,
-            "ms" => constants::M_LANG_MSMY,
-            "mk" => constants::M_LANG_MKMK,
-            "no" => constants::M_LANG_NONO,
-            "pl" => constants::M_LANG_PLPL,
-            "pt" => constants::M_LANG_PTBR,
-            "ro" => constants::M_LANG_RORO,
-            "ru" => constants::M_LANG_RURU,
-            "es" => constants::M_LANG_ESES,
-            "sv" => constants::M_LANG_SVSE,
-            "tr" => constants::M_LANG_TRTR,
-            "vi" => constants::M_LANG_VIVN,
-            "uk" => constants::M_LANG_UKUA,
+            'ar' => constants::M_LANG_ARAE,
+            'eu' => constants::M_LANG_EUES,
+            'bg' => constants::M_LANG_BGBG,
+            'hr' => constants::M_LANG_HRHR,
+            'zh' => constants::M_LANG_ZHCN,
+            'zh_tw' => constants::M_LANG_ZHTW,
+            'cs' => constants::M_LANG_CSCZ,
+            'da' => constants::M_LANG_DADK,
+            'nl' => constants::M_LANG_NLNL,
+            'en' => constants::M_LANG_ENUS,
+            'fi' => constants::M_LANG_FIFI,
+            'fr' => constants::M_LANG_FRFR,
+            'de' => constants::M_LANG_DEDE,
+            'hi' => constants::M_LANG_HIIN,
+            'el' => constants::M_LANG_ELGR,
+            'he' => constants::M_LANG_HEIL,
+            'hu' => constants::M_LANG_HUHU,
+            'id' => constants::M_LANG_IDID,
+            'is' => constants::M_LANG_ISIS,
+            'it' => constants::M_LANG_ITIT,
+            'ja' => constants::M_LANG_JAJP,
+            'ko' => constants::M_LANG_KOKR,
+            'lt' => constants::M_LANG_LTLT,
+            'lv' => constants::M_LANG_LVLV,
+            'ms' => constants::M_LANG_MSMY,
+            'mk' => constants::M_LANG_MKMK,
+            'no' => constants::M_LANG_NONO,
+            'pl' => constants::M_LANG_PLPL,
+            'pt' => constants::M_LANG_PTBR,
+            'ro' => constants::M_LANG_RORO,
+            'ru' => constants::M_LANG_RURU,
+            'es' => constants::M_LANG_ESES,
+            'sv' => constants::M_LANG_SVSE,
+            'tr' => constants::M_LANG_TRTR,
+            'vi' => constants::M_LANG_VIVN,
+            'uk' => constants::M_LANG_UKUA,
+            'so' => constants::M_LANG_SOSO,
+            'ti' => constants::M_LANG_TIER,
         ];
     }
 
@@ -2876,12 +3346,19 @@ class utils
         ];
     }
 
-    public static function add_mform_elements(
-        $mform,
-        $context,
-        $cmid,
-        $setuptab = false,
-    ) {
+    /**
+     * Options for where the next page button sits under each item.
+     *
+     * @return array position key => display name
+     */
+    public static function get_nextbuttonalign_options() {
+        return [
+            constants::M_NEXTBUTTON_DEFAULT => get_string('nextbuttonalign-default', constants::M_COMPONENT),
+            constants::M_NEXTBUTTON_CENTER => get_string('nextbuttonalign-center', constants::M_COMPONENT),
+        ];
+    }
+
+    public static function add_mform_elements($mform, $context, $cmid, $setuptab = false) {
         global $CFG, $COURSE;
         $dateoptions = ["optional" => true];
         $config = get_config(constants::M_COMPONENT);
@@ -3068,15 +3545,21 @@ class utils
         $mform->setDefault("richtextprompt", $config->prompttype);
 
         // Native lang options.
-        $langoptions = [0 => "--"] + self::get_lang_options();
+        $langoptions = [0 => '--'] + self::get_nativelang_options();
+        $mform->addElement('select', 'nativelang', get_string('nativelang', constants::M_COMPONENT), $langoptions);
+        $mform->setType('nativelang', PARAM_TEXT);
+        $mform->addHelpButton('nativelang', 'nativelang', constants::M_COMPONENT);
+        $mform->setDefault('nativelang', $config->nativelang);
+
+        // Native language features: the translate button, local translations and the learner's own native language.
         $mform->addElement(
-            "select",
-            "nativelang",
-            get_string("nativelang", constants::M_COMPONENT),
-            $langoptions,
+            'selectyesno',
+            'nativetranslation',
+            get_string('nativetranslation', constants::M_COMPONENT)
         );
-        $mform->setType("nativelang", PARAM_TEXT);
-        $mform->setDefault("nativelang", $config->nativelang);
+        $mform->setType('nativetranslation', PARAM_INT);
+        $mform->addHelpButton('nativetranslation', 'nativetranslation', constants::M_COMPONENT);
+        $mform->setDefault('nativetranslation', $config->nativetranslation);
 
         // Allow continue attempts.
         $mform->addElement(
@@ -3094,6 +3577,12 @@ class utils
             "allowcontinueattempts",
             $config->allowcontinueattempts,
         );
+
+        // Item retry from the finish page.
+        $mform->addElement('selectyesno', 'itemretry', get_string('itemretry', constants::M_COMPONENT));
+        $mform->setType('itemretry', PARAM_INT);
+        $mform->addHelpButton('itemretry', 'itemretry', constants::M_COMPONENT);
+        $mform->setDefault('itemretry', $config->itemretry ?? 1);
 
         // Advanced
         $name = "advanced";
@@ -3151,6 +3640,12 @@ class utils
             constants::M_COMPONENT,
         );
         $mform->setDefault("containerwidth", $config->containerwidth);
+
+        // Next button alignment.
+        $alignoptions = self::get_nextbuttonalign_options();
+        $mform->addElement('select', 'nextbuttonalign', get_string('nextbuttonalign', constants::M_COMPONENT), $alignoptions);
+        $mform->addHelpButton('nextbuttonalign', 'nextbuttonalign', constants::M_COMPONENT);
+        $mform->setDefault('nextbuttonalign', $config->nextbuttonalign ?? constants::M_NEXTBUTTON_DEFAULT);
 
         // finishscreen
         $screenoptions = self::fetch_options_finishscreen();
@@ -3282,14 +3777,9 @@ class utils
     }
 
     // fetch the MP3 URL of the text we want read aloud
-    public static function fetch_polly_url(
-        $token,
-        $region,
-        $speaktext,
-        $voiceoption,
-        $voice,
-    ) {
-        global $USER;
+    // $persist = false is for one-off text, such as a chat reply, that is not worth keeping in the cache
+    public static function fetch_polly_url($token, $region, $speaktext, $voiceoption, $voice, $minilessonid = 0, $persist = true) {
+        global $USER, $DB;
 
         // Do a little sanity check
         if (empty($speaktext) || empty($voice) || empty($token)) {
@@ -3305,19 +3795,31 @@ class utils
                 $useregion = "useast1";
         }
 
-        $texttype = "ssml";
-        $cache = \cache::make_from_params(
-            \cache_store::MODE_APPLICATION,
-            constants::M_COMPONENT,
-            "polly",
-        );
-        $key = sha1($speaktext . "|" . $texttype . "|" . $voice);
+        $texttype = 'ssml';
+        $cache = \cache::make_from_params(\cache_store::MODE_APPLICATION, constants::M_COMPONENT, 'polly');
+        // The speed option changes the synthesised audio, so it is part of the cache key - except
+        // for "normal" (and any unrecognised value, which also renders as normal), which is left
+        // out so that cache entries created before the speed option was keyed stay valid. Most
+        // audio is normal speed, so this avoids a site-wide re-generation.
+        $speedkey = in_array(
+            (int) $voiceoption,
+            [constants::TTS_SLOW, constants::TTS_VERYSLOW, constants::TTS_SSML],
+            true
+        ) ? '|' . (int) $voiceoption : '';
+        $key = sha1($speaktext . '|' . $texttype . '|' . $voice . $speedkey);
         $pollyurl = $cache->get($key);
         if ($pollyurl && !empty($pollyurl)) {
             return $pollyurl;
         }
 
-        switch ((int) $voiceoption) {
+        // check minilesson_media_cache
+        $dbcache = $DB->get_record(constants::M_MEDIA_CACHE_TABLE, ['hashkey' => $key], '*', IGNORE_MULTIPLE);
+        if ($dbcache) {
+            $cache->set($key, $dbcache->url);
+            return $dbcache->url;
+        }
+
+        switch ((int) ($voiceoption)) {
             // slow
             case 1:
                 // fetch slightly slower version of speech
@@ -3391,8 +3893,15 @@ class utils
         } elseif ($payloadobject->returnCode === 0) {
             $pollyurl = $payloadobject->returnMessage;
             // if its an S3 URL  then we cache it, yay
-            if (\core_text::strpos($pollyurl, "pollyfile") > 0) {
+            if ($persist && \core_text::strpos($pollyurl, 'pollyfile') > 0) {
+                // First cache in Moodle Cache
                 $cache->set($key, $pollyurl);
+                // Then cache in minilesson db cache
+                $dbcache = new \stdClass();
+                $dbcache->hashkey = $key;
+                $dbcache->url = $pollyurl;
+                $dbcache->minilesson = $minilessonid;
+                $DB->insert_record(constants::M_MEDIA_CACHE_TABLE, $dbcache);
             }
             return $pollyurl;
         } else {
@@ -3446,284 +3955,37 @@ class utils
         return $status;
     }
 
-    public static function fetch_item_from_itemrecord(
-        $itemrecord,
-        $moduleinstance,
-        $context = false,
-    ) {
-        // Set up the item type specific parts of the form data
-        switch ($itemrecord->type) {
-            case constants::TYPE_MULTICHOICE:
-                return new local\itemtype\item_multichoice(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_MULTIAUDIO:
-                return new local\itemtype\item_multiaudio(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_DICTATIONCHAT:
-                return new local\itemtype\item_dictationchat(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_DICTATION:
-                return new local\itemtype\item_dictation(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_SPEECHCARDS:
-                return new local\itemtype\item_speechcards(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_LISTENREPEAT:
-                return new local\itemtype\item_listenrepeat(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_PAGE:
-                return new local\itemtype\item_page(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_SMARTFRAME:
-                return new local\itemtype\item_smartframe(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_SHORTANSWER:
-                return new local\itemtype\item_shortanswer(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_SGAPFILL:
-                return new local\itemtype\item_speakinggapfill(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_LGAPFILL:
-                return new local\itemtype\item_listeninggapfill(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_TGAPFILL:
-                return new local\itemtype\item_typinggapfill(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_PGAPFILL:
-                return new local\itemtype\item_passagegapfill(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_COMPQUIZ:
-                return new local\itemtype\item_compquiz(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_H5P:
-                return new local\itemtype\item_h5p(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_SPACEGAME:
-                return new local\itemtype\item_spacegame(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_FREEWRITING:
-                return new local\itemtype\item_freewriting(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_FREESPEAKING:
-                return new local\itemtype\item_freespeaking(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_FLUENCY:
-                return new local\itemtype\item_fluency(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_PASSAGEREADING:
-                return new local\itemtype\item_passagereading(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_CONVERSATION:
-                return new local\itemtype\item_conversation(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_AUDIOCHAT:
-                return new local\itemtype\item_audiochat(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_WORDSHUFFLE:
-                return new local\itemtype\item_wordshuffle(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_SCATTER:
-                return new local\itemtype\item_scatter(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_SLIDES:
-                return new local\itemtype\item_slides(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            case constants::TYPE_FICTION:
-                return new local\itemtype\item_fiction(
-                    $itemrecord,
-                    $moduleinstance,
-                    $context,
-                );
-            default:
+    /**
+     * @return local\itemtype\item|null
+     */
+    public static function fetch_item_from_itemrecord($itemrecord, $moduleinstance, $context = false) {
+        $itemtypeclass = static::fetch_itemtype_classname($itemrecord->type);
+        if (!class_exists($itemtypeclass)) {
+            return null;
         }
+        return new $itemtypeclass($itemrecord, $moduleinstance, $context);
     }
 
-    public static function fetch_itemform_classname($itemtype)
-    {
-        // Fetch the correct form
-        switch ($itemtype) {
-            case constants::TYPE_MULTICHOICE:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\multichoiceform";
-            case constants::TYPE_MULTIAUDIO:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\multiaudioform";
-            case constants::TYPE_DICTATIONCHAT:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\dictationchatform";
-            case constants::TYPE_DICTATION:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\dictationform";
-            case constants::TYPE_SPEECHCARDS:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\speechcardsform";
-            case constants::TYPE_LISTENREPEAT:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\listenrepeatform";
-            case constants::TYPE_PAGE:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\pageform";
-            case constants::TYPE_SMARTFRAME:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\smartframe";
-            case constants::TYPE_SHORTANSWER:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\shortanswerform";
-            case constants::TYPE_SGAPFILL:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\speakinggapfillform";
-            case constants::TYPE_LGAPFILL:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\listeninggapfillform";
-            case constants::TYPE_TGAPFILL:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    '\local\itemform\typinggapfillform';
-            case constants::TYPE_PGAPFILL:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\passagegapfillform";
-            case constants::TYPE_COMPQUIZ:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\compquizform";
-            case constants::TYPE_H5P:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\h5pform";
-            case constants::TYPE_SPACEGAME:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\spacegameform";
-            case constants::TYPE_FREEWRITING:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    '\local\itemform\freewritingform';
-            case constants::TYPE_FREESPEAKING:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    '\local\itemform\freespeakingform';
-            case constants::TYPE_FLUENCY:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    '\local\itemform\fluencyform';
-            case constants::TYPE_PASSAGEREADING:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\passagereadingform";
-            case constants::TYPE_CONVERSATION:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\conversationform";
-            case constants::TYPE_AUDIOCHAT:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\audiochatform";
-            case constants::TYPE_WORDSHUFFLE:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\wordshuffleform";
-            case constants::TYPE_SCATTER:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\scatterform";
-            case constants::TYPE_SLIDES:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    "\local\itemform\slidesform";
-            case constants::TYPE_FICTION:
-                return "\\" .
-                    constants::M_COMPONENT .
-                    '\local\itemform\fictionform';
-            default:
-                return false;
+    /**
+     * @return string|local\itemtype\item|null
+     */
+    public static function fetch_itemtype_classname($itemtype) {
+        $itemtypeclass = sprintf("%s\\itemtype", self::get_sub_component($itemtype));
+        if (!class_exists($itemtypeclass)) {
+            return null;
         }
+        return $itemtypeclass;
+    }
+
+    /**
+     * @return local\itemform\baseform|null
+     */
+    public static function fetch_itemform_classname($itemtype) {
+        $itemformclass = sprintf("%s\\itemform", self::get_sub_component($itemtype));
+        if (!class_exists($itemformclass)) {
+            return null;
+        }
+        return $itemformclass;
     }
 
     public static function do_mb_str_split(
@@ -3941,19 +4203,23 @@ class utils
             ]);
         }
 
-        [$in, $params] = $DB->get_in_or_equal(
-            [constants::TYPE_FREEWRITING, constants::TYPE_FREESPEAKING],
-            SQL_PARAMS_NAMED,
-        );
-        $params["minilessonid"] = $lessonid;
-        $params["itemorder"] = $itemorder > 0 ? $itemorder : 0;
+        $params = [
+            'minilessonid' => $lessonid,
+            'itemorder' => $itemorder > 0 ? $itemorder : 0,
+        ];
         $alllessonitems = $DB->get_records_select(
             constants::M_QTABLE,
-            "minilesson = :minilessonid AND type {$in} AND itemorder < :itemorder",
-            $params,
+            "minilesson = :minilessonid AND itemorder < :itemorder",
+            $params
         );
 
-        return $alllessonitems;
+        // Keep only the item types that collect a student response later items can be given as
+        // context. Asking the item types rather than naming them here means a new item type that
+        // collects one is included without the parent plugin knowing about it.
+        return array_filter($alllessonitems, function($lessonitem) {
+            $itemtypeclass = self::fetch_itemtype_classname($lessonitem->type);
+            return $itemtypeclass && $itemtypeclass::produces_student_text();
+        });
     }
 
     public static function latest_attempt($courseid, $lessonid)
@@ -4103,8 +4369,8 @@ class utils
             case constants::M_LANG_SVSE:
                 $ret = "Swedish";
                 break; // => get_string('sv-se', constants::M_COMPONENT),
-            case constants::M_LANG_UKUA:
-                $ret = "Ukranian";
+            case  constants::M_LANG_UKUA:
+                $ret = "Ukrainian";
                 break; // => get_string('uk-ua', constants::M_COMPONENT),
             case constants::M_LANG_EUES:
                 $ret = "Basque";
@@ -4118,7 +4384,72 @@ class utils
             case constants::M_LANG_VIVN:
                 $ret = "Vietnamese";
                 break; // => get_string('vi-vn',constants::M_COMPONENT)
+            case constants::M_LANG_SOSO:
+                $ret = "Somali";
+                break;
+            case constants::M_LANG_TIER:
+                $ret = "Tigrinya";
+                break;
+            case constants::M_LANG_ZHTW:
+                $ret = "Chinese (Traditional)";
+                break;
         }
         return $ret;
+    }
+
+    public static function get_component($classname = null) {
+        if (empty($classname)) {
+            $classname = static::class;
+        }
+        $classparts = explode('\\', $classname);
+        return $classparts[0];
+    }
+
+    public static function get_sub_component($type = null, $subplugintype = constants::SUBPLUGINTYPES['item']) {
+        return rtrim(sprintf("%s_%s", $subplugintype, (string) $type), '_');
+    }
+
+    /**
+     * Fetch the item types installed on this site.
+     *
+     * Item types are subplugins, so the installed set is whatever is present in item/ - it is
+     * never a list held by the parent plugin. Always use this rather than constants::ITEMTYPES,
+     * so that third party item types are included.
+     *
+     * @param bool $enabledonly Only return item types that are enabled (and configured) on this site.
+     * @return string[] Item type names, e.g. ['multichoice', 'page', ...].
+     */
+    public static function fetch_itemtypes($enabledonly = false) {
+        $plugins = \core_plugin_manager::instance()->get_plugins_of_type(constants::SUBPLUGINTYPES['item']);
+        $itemtypes = [];
+        foreach ($plugins as $plugin) {
+            if ($enabledonly && !$plugin->is_enabled()) {
+                continue;
+            }
+            $itemtypes[] = $plugin->name;
+        }
+        return $itemtypes;
+    }
+
+    /**
+     * Fetch the display name of an item type.
+     *
+     * The item type subplugin owns its own name (its 'pluginname' string). The parent plugin's
+     * lang file is only consulted as a legacy fallback, for the item types that were named there
+     * before item types became fully self describing.
+     *
+     * @param string $type The item type name, e.g. 'multichoice'.
+     * @param string $subplugintype The subplugin type, defaults to the item subplugin type.
+     * @return string
+     */
+    public static function get_subitem_name($type = null, $subplugintype = constants::SUBPLUGINTYPES['item']) {
+        $subcomponent = self::get_sub_component($type, $subplugintype);
+        if (get_string_manager()->string_exists('pluginname', $subcomponent)) {
+            return get_string('pluginname', $subcomponent);
+        }
+        if (get_string_manager()->string_exists($type, constants::M_COMPONENT)) {
+            return get_string($type, constants::M_COMPONENT);
+        }
+        return (string) $type;
     }
 }

@@ -57,6 +57,7 @@ define([
     usebrowserrec: false,
     currentTime: 0,
     stt_guided: false,
+    recordonly: false,
     currentPrompt: false,
     speechtoken: "",
     speechtokenregion: "",
@@ -84,6 +85,8 @@ define([
       this.uniqueid = opts["uniqueid"];
       this.callback = opts["callback"];
       this.stt_guided = opts["stt_guided"] ? opts["stt_guided"] : false;
+      // Record-only mode captures audio without running speech recognition.
+      this.recordonly = opts["recordonly"] ? opts["recordonly"] : false;
       this.init_strings();
       this.prepare_html();
       this.controls.recordercontainer.show();
@@ -115,8 +118,8 @@ define([
       }
 
       //token check
-      this.using_msspeech = this.can_msspeech();
-      this.using_customasr = this.can_customasr();
+      this.using_msspeech = !this.recordonly && this.can_msspeech();
+      this.using_customasr = !this.recordonly && this.can_customasr();
       if (this.using_msspeech) {
         log.debug("if msspeech");
         var referencetext = opts["referencetext"];
@@ -194,9 +197,10 @@ define([
         that.update_audio(newaudio);
 
         // If we have a blob and we need to upload it, do so
+        var message = false;
         if (that.savemedia){// & !that.using_customasr) { //TODO: remove later after you have saved on our on server
           that.uploader.uploadBlob(that.audio.blob, "audio/wav");
-          var message = {};
+          message = {};
           message.type = "mediasaved";
           message.mediaurl =
             that.uploader.config.s3root + that.uploader.config.s3filename;
@@ -204,6 +208,13 @@ define([
           log.debug("ttr uploader: callback mediasaved");
           log.debug(message);
           that.callback(message);
+        }
+
+        // If we are record only, hand back the audio and exit here
+        if (that.recordonly) {
+          that.gotRecording(newaudio.dataURI, message ? message.mediaurl : false);
+          that.update_audio("isRecognizing", false);
+          return;
         }
 
         //  If we are browser rec, we should exit here
@@ -229,8 +240,13 @@ define([
               that.update_audio("isRecognizing", false);
             });
           } else if (that.using_msspeech) {
+            that.callback({ type: "recognizing" });
             that.do_msspeech(that.audio.blob, function (response) {
-              that.gotMSResults(response);
+              if (response) {
+                that.gotMSResults(response);
+              } else {
+                that.callback({ type: "pronunciation_failed" });
+              }
               that.update_audio("isRecognizing", false);
             });
           } else {
@@ -260,13 +276,23 @@ define([
         that.update_audio(newaudio);
       };
 
+      // Android Chrome's speech recognizer holds the microphone, so it cannot also
+      // provide a recording for items that need saved audio.
+      var is_android = navigator.userAgent.indexOf("Android") > -1;
+      var androidblocked = is_android && this.savemedia;
+      if (androidblocked) {
+        log.debug("not using browser rec: android chrome can not record audio while it is running");
+      }
+
       //If browser rec (Chrome Speech Rec)
       if (
         browserRec.will_work_ok() &&
         !this.stt_guided &&
         !this.forcestreaming &&
         !this.using_msspeech &&
-        !this.using_customasr
+        !this.using_customasr &&
+        !androidblocked &&
+        !this.recordonly
       ) {
         //Init browserrec
         log.debug("using browser rec");
@@ -345,7 +371,8 @@ define([
         this.speechtoken !== "false" &&
         (this.speechtokentype === "assemblyai" ||
           this.speechtokentype === "azure") &&
-        !this.stt_guided
+        !this.stt_guided &&
+        !this.recordonly
       );
     },
 
@@ -444,7 +471,7 @@ define([
       var that = this;
       var validsecs = Number(that.speechtokenvalidseconds) || 0;
       // If we have a token, then we can set up a timer to refresh it
-      if (that.speechtoken && validsecs > 0) {
+      if (!that.recordonly && that.speechtoken && validsecs > 0) {
         //(valid until seconds - now seconds) => milliseconds
         var refreshInterval = validsecs * 1000;
         log.debug(
@@ -575,17 +602,22 @@ define([
     },
 
     show_recorder_pointer: function (show) {
-      if (show) {
-        this.controls.recorderbutton.css("pointer-events", "none");
-      } else {
-        this.controls.recorderbutton.css("pointer-events", "auto");
-      }
+      this.controls.recorderbutton.css("pointer-events", show);
     },
 
     startedRecording: function () {
       var message = {};
       message.type = "recording";
       message.results = "";
+      this.callback(message);
+    },
+
+    gotRecording: function (bloburl, mediaurl) {
+      var message = {
+        type: "recorded",
+        bloburl: bloburl,
+        mediaurl: mediaurl,
+      };
       this.callback(message);
     },
 

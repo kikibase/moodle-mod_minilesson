@@ -38,18 +38,8 @@ $minilesson = $DB->get_record('minilesson', ['id' => $cm->instance], '*', MUST_E
 $comprehensiontest = new \mod_minilesson\comprehensiontest($cm);
 $items = $comprehensiontest->fetch_items();
 
-// If we have slides, load the CSS.
-if ($comprehensiontest->has_slides_items()) {
-    switch ($minilesson->region) {
-        case 'ningxia':
-            // If Ningxia region, load CSS from different CDN.
-            $PAGE->requires->css(new moodle_url('https://cdn.bootcdn.net/ajax/libs/reveal.js/5.2.1/reveal.min.css'));
-            break;
-        default:
-            $PAGE->requires->css(new moodle_url('https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/reveal.min.css'));
-            break;
-    }
-}
+// Let the item types used in this lesson add their own page requirements (CSS/JS they ship).
+$comprehensiontest->add_item_page_requirements($PAGE);
 
 // Mode is necessary for tabs.
 $mode = 'rsquestions';
@@ -73,16 +63,15 @@ if ($minilesson->foriframe == 1  || $minilesson->pagelayout == 'embedded') {
 }
 
 
-// Not GPL3 compat. so cant be distributed with plugin. Hence we load it from CDN.
-if ($config->animations == constants::M_ANIM_FANCY) {
-    $PAGE->requires->css(new moodle_url('https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css'));
-}
+// The animate__* effect classes are now shipped with the plugin (our own GPL3 reimplementation in
+// scss/base/_animations.scss, compiled into styles.css), so no CDN load is required here.
 
 $renderer = $PAGE->get_renderer('mod_minilesson');
 $rsquestionrenderer = $PAGE->get_renderer('mod_minilesson', 'rsquestion');
 
 if ($action === 'bulkdelete') {
     confirm_sesskey();
+    require_capability('mod/minilesson:itemedit', $context);
     $questionids = optional_param_array('deletequestionid', [], PARAM_INT);
     foreach ($questionids as $questionid) {
         \mod_minilesson\local\itemtype\item::delete_item($questionid, $context);
@@ -108,6 +97,9 @@ require_capability('mod/minilesson:itemview', $context);
 if (has_capability('mod/minilesson:itemview', $context)) {
     echo $rsquestionrenderer->add_edit_page_links($context, $tableid, $minilesson->region);
 }
+
+// A way through to the chat agent, and a nudge back to it if it is waiting on an answer.
+echo $renderer->chatagent_entry($cm);
 
 // If we have items, show em.
 $itemsvisible = $items && count($items);

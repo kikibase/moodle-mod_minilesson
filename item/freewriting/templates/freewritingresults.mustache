@@ -1,0 +1,131 @@
+<div class="ml_freespeaking_results">
+  {{#reviewsettings.showreviewdetailed}}
+    <div class="ml_freespeaking_results_summaries">
+      <div class="ml_fs_results_summary">
+        <span class="ml_fs_sumcell_title">{{#str}}sentences, mod_minilesson{{/str}}</span>
+        <span class="ml_fs_sumcell_content">{{stats.sentences}}</span>
+      </div>
+      <div class="ml_fs_results_summary">
+        <span class="ml_fs_sumcell_title">{{#str}}totalwords, mod_minilesson{{/str}}</span>
+        <span class="ml_fs_sumcell_content">{{stats.words}}</span>
+      </div>
+      <div class="ml_fs_results_summary">
+        <span class="ml_fs_sumcell_title">{{#str}}uniquewords, mod_minilesson{{/str}}</span>
+        <span class="ml_fs_sumcell_content">{{stats.wordsunique}}</span>
+      </div>
+      <!--
+      <div class="ml_fs_results_summary">
+        <span class="ml_fs_sumcell_title">{{#str}}ideacount, mod_minilesson{{/str}}</span>
+        <span class="ml_fs_sumcell_content">{{stats.ideacount}}</span>
+      </div>
+      -->
+      <div class="ml_fs_results_summary">
+        <span class="ml_fs_sumcell_title">{{#str}}relevance, mod_minilesson{{/str}}</span>
+        <span class="ml_fs_sumcell_content">{{stats.relevance}}%</span>
+      </div>
+    </div>
+  {{/reviewsettings.showreviewdetailed}}
+  <div class="mlfsr_originaltext_container">
+    <b class="para-bold-title">{{#str}}original, mod_minilesson{{/str}}</b>
+    <br/><div class="mlfsr_originaltext"{{#contentdir}} dir="{{contentdir}}" lang="{{contentlang}}"{{/contentdir}}>{{{markeduppassage}}}</div>
+  </div>
+  {{^reviewsettings.hidecorrections}}
+    <div class="mlfsr_correctedtext_container mb-3">
+      <div class="d-flex justify-content-between">
+        <b class="para-bold-title">{{#str}}corrected, mod_minilesson{{/str}}</b>
+        {{>mod_minilesson/summary_togglecorrections}}
+      </div>
+      <div class="mlfsr_correctedtext"{{#contentdir}} dir="{{contentdir}}" lang="{{contentlang}}"{{/contentdir}}>{{{markedupcorrections}}}</div>
+    </div>
+  {{/reviewsettings.hidecorrections}}
+  <!--<div class="ml_freespeaking_results_summaries">
+     not needed currently
+    <div class="ml_fs_results_summary">
+      <span class="ml_fs_sumcell_title">{{#str}}score , mod_minilesson{{/str}}</span>
+      <span class="ml_fs_sumcell_content">{{rawscore}}/{{maxscore}}</span>
+    </div>
+    <div class="ml_fs_results_summary">
+      <span class="ml_fs_sumcell_title">Words</span>
+      <span class="ml_fs_sumcell_content">{{stats.words}}</span>
+    </div>
+
+  </div>-->
+</div>
+<div class="ml_freespeaking_feedback">
+  <div class="ml_fs_results_summary">
+    {{#reviewsettings.showscorepercentage}}
+      <span class="ml_fs_sumcell_title">{{#str}}score , mod_minilesson{{/str}}</span>
+      <span class="ml_fs_sumcell_content">{{percentscore}}%</span>
+    {{/reviewsettings.showscorepercentage}}
+    {{#reviewsettings.showscorestarrating}}
+      <span class="ml_fs_sumcell_title sr-only">{{#str}}result , mod_minilesson{{/str}}</span>
+      {{#yellowstars}}
+        <span><img src="{{{wwwroot}}}/mod/minilesson/pix/yellow_star.svg"/></span>
+      {{/yellowstars}}
+      {{#graystars}}
+          <span><img src="{{{wwwroot}}}/mod/minilesson/pix/gray_star.svg"/></span>
+      {{/graystars}}
+    {{/reviewsettings.showscorestarrating}}
+  </div>
+  <br/>
+  <b class="freewriting-feedback-title">{{#str}}feedback, mod_minilesson{{/str}}</b>
+  <ul class="freewriting-feedback-list" dir="{{#feedbackdir}}{{feedbackdir}}{{/feedbackdir}}{{^feedbackdir}}auto{{/feedbackdir}}">
+    {{#feedback}}
+      <li>
+        {{.}}
+      </li>
+    {{/feedback}}
+  </ul>
+</div>
+{{#cpage}}
+  {{^teacherreport}}
+    {{#canshare}}
+      <div class="ml_cpage_consent form-check" data-itemid="{{itemid}}">
+        <input class="form-check-input ml_cpage_consent_checkbox" type="checkbox"
+               id="{{uniqid}}_cpage_consent" {{#consent}}checked{{/consent}}>
+        <label class="form-check-label" for="{{uniqid}}_cpage_consent">
+          <b>{{#str}}cpage_sharethis, mod_minilesson{{/str}}</b>: {{#str}}cpage_sharethis_details, mod_minilesson{{/str}}
+        </label>
+      </div>
+    {{/canshare}}
+  {{/teacherreport}}
+{{/cpage}}
+{{^noreattempt}}
+  <div class="minilesson_actionbutton">
+    <a class="btn center reattempt_btn" href="#" id = "{{uniqid}}_reattempt">
+      {{#pix}}redo-icon, mod_minilesson{{/pix}}
+      {{#str}}reattempt, mod_minilesson{{/str}}
+    </a>
+  </div>
+{{/noreattempt}}
+
+{{^element.frozen}}
+  {{#js}}
+      require(['jquery', 'core/notification', 'core/log', 'core/ajax'], function($, notification, log, Ajax) {
+        var consentbox = $('#{{uniqid}}_cpage_consent');
+        consentbox.on('change', function(e) {
+          var itemid = consentbox.closest('.ml_cpage_consent').data('itemid');
+          Ajax.call([{
+              methodname: 'mod_minilesson_set_cpage_consent',
+              args: {itemid: itemid, consent: e.target.checked}
+          }])[0].fail(notification.exception);
+        });
+        var reattemptbutton = $('#{{uniqid}}_reattempt');
+        reattemptbutton.on('click',function(e){
+          e.preventDefault();
+          notification.confirm('{{#str}}reattempt, mod_minilesson{{/str}}',
+                              '{{#str}}reallyreattempt, mod_minilesson{{/str}}',
+                              '{{#str}}reattempt, mod_minilesson{{/str}}','',
+                              function(){
+                                  reattemptbutton.trigger('reattempted');
+                                  reattemptbutton .closest('.ml_freewriting_resultsbox').hide();
+                                  reattemptbutton .closest('.ml_freewriting_pendingbox').hide();
+                                  reattemptbutton .closest('.ml_freewriting_resultsbox').siblings('.ml_freewriting_actionbox').show();
+                                  reattemptbutton .closest('[data-region="activity-wrapper"]')
+                                    .find('.mod_minilesson_iteminstructions,.mod_minilesson_itemtext,.minilesson_questionheader_contents, .progress-container')
+                                    .show();
+                              });
+          });
+        });
+  {{/js}}
+{{/element.frozen}}

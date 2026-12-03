@@ -23,10 +23,10 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined("MOODLE_INTERNAL") || die();
-
-$plugin->version = 2026090100;
-$plugin->requires = 2016052300; // Requires Moodle 3.1.
-$plugin->component = "mod_minilesson";
+defined('MOODLE_INTERNAL') || die();
+$plugin->version = 2026120300;
+$plugin->requires = 2023100900; // Requires Moodle 4.3.
+$plugin->supported = [403, 503]; // Moodle 4.3 to 5.3.
+$plugin->component = 'mod_minilesson';
 $plugin->maturity = MATURITY_STABLE;
-$plugin->release = "Version 1.1.42 (Build 2026080100)";
+$plugin->release = '1.1.65 (Build 2026120300)';

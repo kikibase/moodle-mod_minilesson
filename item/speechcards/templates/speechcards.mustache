@@ -1,0 +1,32 @@
+{{> mod_minilesson/questionheader}}
+{{> mod_minilesson/progress_dots}}
+
+  <div class="minilesson_speechcards-container" dir="{{contentdir}}" lang="{{contentlang}}">
+
+    <div class="minilesson_speechcards_target_phrase">
+
+
+    </div>
+
+    {{#showlistenbutton}}
+    <div class="minilesson_speechcards_listen_cont" style="display:none;">
+      <button type="button" class="minilesson_speechcards_listen_btn roundmini-audio-player"
+        aria-label="{{#str}}listentothecard, minilessonitem_speechcards{{/str}}">
+        <i class="fa fa-volume-up" aria-hidden="true"></i>
+      </button>
+    </div>
+    {{/showlistenbutton}}
+
+    <div class="minilesson_star_rating">· · ·</div>
+    
+    {{> mod_minilesson/ttrecorder}}
+
+    <div style="text-align:center;">
+      <button class="center-block btn minilesson-speechcards_button minilesson-speechcards_nextbutton btn-skip-button-secondary" >
+        {{#str}}skip, mod_minilesson{{/str}}{{#pix}}skip-icon, mod_minilesson{{/pix}}
+      </button>
+    </div>
+
+  </div>
+
+{{> mod_minilesson/questionfooter}}

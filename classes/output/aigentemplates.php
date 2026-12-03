@@ -1,5 +1,4 @@
 <?php
-
 // This file is part of Moodle - http://moodle.org/
 //
 // Moodle is free software: you can redistribute it and/or modify
@@ -22,20 +21,18 @@ use mod_minilesson\aigen_contextform;
 use mod_minilesson\constants;
 use mod_minilesson\template_tag_manager;
 use moodle_url;
-use renderable;
 use renderer_base;
 use single_button;
-use templatable;
 
 /**
  * Class aigentemplates
  *
  * @package    mod_minilesson
- * @copyright  2025 YOUR NAME <your@email.com>
+ * @copyright  2015 Justin Hunt (poodllsupport@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-class aigentemplates implements renderable, templatable
-{
+class aigentemplates implements \renderable, \templatable {
+
     /**
      * @var object $cm course module object
      */
@@ -52,8 +49,7 @@ class aigentemplates implements renderable, templatable
      * @param object $cm course module object
      * @param array $filters tag filters array
      */
-    public function __construct($cm, $filters)
-    {
+    public function __construct($cm, $filters) {
         $this->cm = $cm;
         $this->filters = $filters;
     }
@@ -64,13 +60,12 @@ class aigentemplates implements renderable, templatable
      * @param renderer_base $output
      * @return array
      */
-    public function export_for_template(renderer_base $output)
-    {
+    public function export_for_template(renderer_base $output) {
         $tags = self::get_alltags();
         $tags = array_intersect($this->filters, $tags);
 
-        // Fetch templates.
-        $lessontemplates = aigen::fetch_lesson_templates($tags);
+        // Fetch templates. Agent-only templates are hidden from the human picker.
+        $lessontemplates = aigen::fetch_lesson_templates($tags, false);
 
         $buttondata = [];
         foreach ($lessontemplates as $templateid => $lessontemplate) {
@@ -96,14 +91,51 @@ class aigentemplates implements renderable, templatable
                 ),
                 get_string('aigen', constants::M_COMPONENT)
             );
+
+            // Build the item types breakdown (label and count) for the details view.
+            $itemtypecounts = array_count_values(array_column($lessontemplate['template']->items, 'type'));
+            $itemtypes = [];
+            foreach ($itemtypecounts as $itemtype => $count) {
+                $stringkey = $itemtype;
+                $label = get_string_manager()->string_exists($stringkey, constants::M_COMPONENT)
+                    ? get_string($stringkey, constants::M_COMPONENT) : $itemtype;
+                $itemtypes[] = ['label' => $label, 'count' => $count];
+            }
+
+            // Build the non-item-type tags (predefined and single/multi) for the details view.
+            $tags = [];
+            $tagrecords = array_merge(
+                template_tag_manager::get_current_tags($templateid, template_tag_manager::TYPE_SINGLEORMULTI),
+                template_tag_manager::get_current_tags($templateid, template_tag_manager::TYPE_PREDEFINED)
+            );
+            foreach ($tagrecords as $tagrecord) {
+                $tags[] = ['label' => $tagrecord->tagname];
+            }
+
+            $detailsdata = [
+                'title' => $templatetitle,
+                'description' => $templatedescription,
+                'itemcount' => $templatecount,
+                'itemtypes' => $itemtypes,
+                'hasitemtypes' => !empty($itemtypes),
+                'tags' => $tags,
+                'hastags' => !empty($tags),
+            ];
+
             $buttondata[] = [
                 'templateid' => $templateid,
                 'title' => $templatetitle,
                 'description' => $templatedescription,
                 'itemcount' => $templatecount,
                 'thebutton' => $thebutton->export_for_template($output),
+                'detailsdata' => json_encode($detailsdata),
             ];
         }
+
+        // Sort the templates alphabetically by title (case-insensitive).
+        usort($buttondata, function($a, $b) {
+            return strcasecmp($a['title'], $b['title']);
+        });
 
         return [
             'buttons' => $buttondata,
@@ -116,8 +148,7 @@ class aigentemplates implements renderable, templatable
      * @param bool $withlabels Whether to include labels with tags.
      * @return array List of all tags, optionally with labels.
      */
-    public static function get_alltags($withlabels = false)
-    {
+    public static function get_alltags($withlabels = false) {
         // Predefined tags.
         if ($withlabels) {
             $predefinedtags = [];
@@ -146,8 +177,15 @@ class aigentemplates implements renderable, templatable
         if ($withlabels) {
             $tagsonly = template_tag_manager::get_itemtype_tags();
             $itemtypetags = [];
+            $stringmanager = get_string_manager();
             foreach ($tagsonly as $tag) {
-                $taglabel = get_string($tag, constants::M_COMPONENT);
+                // First check if string exists (a custom 3rd party item may not).
+                if ($stringmanager->string_exists($tag, constants::M_COMPONENT)) {
+                    $taglabel = get_string($tag, constants::M_COMPONENT);
+                } else {
+                    $taglabel = $tag;
+                }
+
                 $itemtypetags[] = ['tag' => $tag, 'label' => $taglabel];
             }
         } else {

@@ -17,6 +17,7 @@
 
 namespace mod_minilesson\output;
 
+use core_plugin_manager;
 use html_writer;
 use moodle_url;
 use mod_minilesson\constants;
@@ -25,7 +26,7 @@ use mod_minilesson\constants;
  * A custom renderer class that extends the plugin_renderer_base.
  *
  * @package mod_minilesson
- * @copyright COPYRIGHTNOTICE
+ * @copyright  2015 Justin Hunt (poodllsupport@gmail.com)
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class rsquestion_renderer extends \plugin_renderer_base
@@ -45,76 +46,39 @@ class rsquestion_renderer extends \plugin_renderer_base
         $output = $this->output->heading(get_string("whatdonow", "minilesson"), 3);
         $links = [];
 
-        $qtypes = [
-            constants::TYPE_PAGE,
-            constants::TYPE_MULTICHOICE,
-            constants::TYPE_DICTATION,
-            constants::TYPE_SPEECHCARDS,
-            constants::TYPE_LISTENREPEAT,
-        ];
-        $qtypes[] = constants::TYPE_MULTIAUDIO;
-        $qtypes[] = constants::TYPE_SHORTANSWER;
-        $qtypes[] = constants::TYPE_LGAPFILL;
-        $qtypes[] = constants::TYPE_TGAPFILL;
-        $qtypes[] = constants::TYPE_SGAPFILL;
-        $qtypes[] = constants::TYPE_SPACEGAME;
-        $qtypes[] = constants::TYPE_FREESPEAKING;
-        $qtypes[] = constants::TYPE_FREEWRITING;
-        $qtypes[] = constants::TYPE_PASSAGEREADING;
-        $qtypes[] = constants::TYPE_PGAPFILL;
-        $qtypes[] = constants::TYPE_H5P;
-        $qtypes[] = constants::TYPE_WORDSHUFFLE;
-        $qtypes[] = constants::TYPE_SCATTER;
-        $qtypes[] = constants::TYPE_SLIDES;
-        $qtypes[] = constants::TYPE_FLUENCY;
-        $qtypes[] = constants::TYPE_FICTION;
-        if ($config->openaikey && !empty($config->openaikey)) {
-            $qtypes[] = constants::TYPE_AUDIOCHAT;
-        }
-        if (isset($CFG->minilesson_experimental) && $CFG->minilesson_experimental) {
-            $qtypes[] = constants::TYPE_SMARTFRAME;
-            $qtypes[] = constants::TYPE_COMPQUIZ;
-            $qtypes[] = constants::TYPE_CONVERSATION;
-            $qtypes[] = constants::TYPE_DICTATIONCHAT;
-        }
-
-        $enableditems = get_config('minilesson', 'enableditems');
-        $availableitems = [];
-        if (!empty($enableditems)) {
-            $availableitems = explode(',', $enableditems);
-        }
-
-        $availableitems = array_intersect($availableitems, $qtypes);
+        $availableitems = core_plugin_manager::instance()->get_plugins_of_type(constants::SUBPLUGINTYPES['item']);
         // If modaleditform is true adding and editing item types is done in a popup modal. Thats good ...
         // but when there is a lot to be edited , a standalone page is better.
         // The modaleditform flag is acted on on additemlink template and rsquestionmanager js.
         $modaleditform = $config->modaleditform == "1";
         $allitems = [];
-        $i = 0;
-        foreach ($availableitems as $qtype) {
-            $i++;
-            $videourl = new moodle_url('/mod/minilesson/video/' . $qtype . '.mp4');
+        /** @var \mod_minilesson\plugininfo\minilessonitem @qplugininfo */
+        foreach ($availableitems as $qplugininfo) {
+            if (!$qplugininfo->is_enabled()) {
+                continue;
+            }
             $addurl = new moodle_url(
                 '/mod/minilesson/rsquestion/managersquestions.php',
-                ['id' => $this->page->cm->id, 'type' => $qtype]
+                ['id' => $this->page->cm->id, 'type' => $qplugininfo->name]
             );
-            $imgsrc = new moodle_url("/mod/minilesson/pix/{$qtype}.svg", ['ver' => $CFG->themerev]);
-            $data = [
-                'wwwroot' => $CFG->wwwroot,
-                'type' => $qtype,
-                'itemid' => $itemid,
+            $allitems[] = [
+                'type' => $qplugininfo->name,
                 'cmid' => $this->page->cm->id,
-                'label' => get_string('add' . $qtype . 'item', constants::M_COMPONENT),
+                'label' => (string) $qplugininfo->get_add_label(),
                 'modaleditform' => $modaleditform,
-                'imgrev' => '?ver=' . $CFG->themerev,
-                'imgsrc' => $imgsrc->out(false),
-                'description' => get_string("item_{$qtype}_desc", 'mod_minilesson'),
-                'videourl' => $videourl->out(false),
+                'imgsrc' => $qplugininfo->get_logo_url()->out(false),
+                'description' => (string) $qplugininfo->get_description(),
+                'videourl' => $qplugininfo->get_intro_video_url()->out(false),
                 'addurl' => $addurl->out(false),
-                'first' => $i == 1 ? true : false,
             ];
-            $links[] = $this->render_from_template('mod_minilesson/additemlink', $data);
-            $allitems[] = $data;
+        }
+
+        // Sort by the displayed label in the current language, not by the plugin's folder name.
+        \core_collator::asort_array_of_arrays_by_key($allitems, 'label');
+        $allitems = array_values($allitems);
+        foreach ($allitems as $i => $data) {
+            $allitems[$i]['first'] = $i == 0;
+            $links[] = $this->render_from_template('mod_minilesson/additemlink', $allitems[$i]);
         }
 
         // Pass all lesson items to javascript via a hidden input field
@@ -134,7 +98,8 @@ class rsquestion_renderer extends \plugin_renderer_base
         );
 
         $props = ['contextid' => $context->id, 'tableid' => $tableid, 'modaleditform' => $modaleditform,
-        'wwwroot' => $CFG->wwwroot, 'cmid' => $this->page->cm->id, 'lessonitems' => $datatagid];
+        'wwwroot' => $CFG->wwwroot, 'cmid' => $this->page->cm->id, 'lessonitems' => $datatagid,
+        'canexport' => has_capability('mod/minilesson:export', $context)];
                 $this->page->requires->js_call_amd(constants::M_COMPONENT . '/rsquestionmanager', 'init', [$props]);
         return $this->output->box(
             $output . $datatag . implode("", $links),
@@ -183,8 +148,9 @@ class rsquestion_renderer extends \plugin_renderer_base
         $opts['tableid'] = $tableid;
         $opts['tableprops'] = $tableprops;
         $this->page->requires->js_call_amd(constants::M_COMPONENT . "/datatables", 'init', [$opts]);
-        $this->page->requires->css(new \moodle_url('https://cdn.datatables.net/1.13.7/css/jquery.dataTables.min.css'));
-        $this->page->requires->css(new \moodle_url('https://cdn.datatables.net/buttons/3.2.0/css/buttons.dataTables.min.css'));
+        // DataTables CSS is shipped with the plugin (see mod/minilesson/css/) rather than loaded from a CDN.
+        $this->page->requires->css(new \moodle_url('/mod/minilesson/css/jquery.dataTables.min.css'));
+        $this->page->requires->css(new \moodle_url('/mod/minilesson/css/buttons.dataTables.min.css'));
         $this->page->requires->strings_for_js(['bulkdelete', 'bulkdeletequestion'], constants::M_COMPONENT);
     }
 
@@ -223,15 +189,24 @@ class rsquestion_renderer extends \plugin_renderer_base
         $data['tableid'] = constants::M_ITEMS_TABLE;
         $data['display'] = 'block';
         $itemsarray = [];
+        $availableitems = core_plugin_manager::instance()->get_plugins_of_type(constants::SUBPLUGINTYPES['item']);
+
+        $canexport = has_capability('mod/minilesson:export', \context_module::instance($cm->id));
         foreach (array_values($items) as $i => $item) {
             $arrayitem = (array) $item;
+            $arrayitem['canexport'] = $canexport;
+            if (!array_key_exists($arrayitem['type'], $availableitems)) {
+                continue;
+            }
+            /** @var \mod_minilesson\plugininfo\minilessonitem  $qplugininfo */
+            $qplugininfo = $availableitems[$arrayitem['type']];
             $arrayitem['index'] = ($i + 1);
-            $arrayitem['typelabel'] = strtoupper(get_string($arrayitem['type'], constants::M_COMPONENT));
-            $arrayitem['icon'] = new moodle_url("/mod/minilesson/pix/{$arrayitem['type']}.svg", ['ver' => $CFG->themerev]);
+            $arrayitem['typelabel'] = strtoupper($qplugininfo->displayname);
+            $arrayitem['icon'] = $qplugininfo->get_logo_url();
             $itemsarray[] = $arrayitem;
         }
 
-        foreach (['arrowup', 'arrowdown', 'edit', 'copy', 'zoom', 'trash'] as $actionicon) {
+        foreach (['arrowup', 'arrowdown', 'edit', 'copy', 'download', 'zoom', 'trash'] as $actionicon) {
             $data[$actionicon] = new moodle_url('/mod/minilesson/pix/' . $actionicon . '.svg', ['ver' => $CFG->themerev]);
         }
 

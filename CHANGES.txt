@@ -1,3 +1,250 @@
+Version 1.1.65 (Build 2026120300)
+- Conversation items now support MCP and import via json.
+- Bug fixes for Norwegian and other languages speech recognition
+- New AudioChat provider that will (probably) not be rate limited
+- AI agents (MCP and the assistant) are now told to keep the item text short, and to put passages,
+  emails and other formatted text in a Text Block or Reading Passage.
+
+Version 1.1.64 (Build 2026113000)
+- Added Conversation item for scripted dialogs
+- Added glossary to speedreading item
+- Added a "Reading Passage" media prompt. The passage is shown in a box that scrolls, so the questions stay in view.
+
+Version 1.1.63 (Build 2026112000)
+- Added a "Can retry single items" activity setting. If on, the finish page has a Retry button for each item.
+- Fixed issue with the finish page showing a Reattempt button after the maximum number of attempts
+- Fluency: the Continue button now disables when waiting for the speech assessment
+- Added new item type "Speed Reading"
+- Added sliding animations to multichoice quiz
+- Added a "Star ratings" admin page. It sets the score range for each number of stars.
+- Fixed audio chat feedback sometimes showing a different number of stars from the results page.
+  Audio chat, free speaking, free writing and the results page now all use the star rating settings.
+- Speech cards now show 5 stars, not 3. Fixed speech cards showing 2 stars for a wrong answer.
+- Speech cards now less generous on long sentences than before
+- Fluency no longer shows 1 star for a score of 0.
+- Audio chat with the OpenAI provider uses OpenAI's Europe endpoint for activities in the Dublin,
+  Frankfurt, London or Cape Town region. 
+- AI Manager: requests sent to a Moodle AI provider now work the same way with any provider
+  (OpenAI, Gemini, Ollama and others). 
+- AI Manager: new settings "Generate code" (the code editor's AI helper) and "Lesson bank details"
+  choose the provider for those requests. 
+- Audio chat: chats with the OpenAI voice are now graded from the transcript after the chat ends,
+  in the same way as Gemini chats.
+
+Version 1.1.62 (Build 2026111200)
+- AI agents (MCP, the REST API, the AI assistant) can change items that already exist.
+- AI agents can also change a lesson's structure, media and settings.
+- the MCP server now reports the plugin release and build as its version 
+- deleting an item now also deletes the files of its answers
+- export now gives every TTS voice by its name. Import also takes a voice code
+- Added a new item Smart Frame, which can be used to show an interactive widget (probablu a widget made with AI) 
+- Fixed a bug in the AI assistant which would fails on replies that took more than about a minute
+- Added ability for audiochat AI to end a session autonomously and to deliver pictures into the conversation.
+- when Chrome's built-in translator fails to start on a device (its translation service crashes),
+  the translate button now uses the Poodll translation service instead of showing nothing
+
+Version 1.1.61 (Build 2026103100)
+- added local translations: the native language text in items (hints, card translations, matching
+  words, wordcards definitions) is translated ahead of time into the languages the admin chooses, so
+  each learner sees it in the native language they picked. 
+- the activity setting "Native Language Translation" is now "Enable native language features". 
+- imported free writing, free speaking and audio chat items with no AI feedback language now use
+  "Default native language", not en-US. 
+- fixed the fiction item offering translation when there is nothing to translate into
+- local translations go along with an item when it is exported and imported, so they are not made
+  again. 
+- the item form shows the item's local translations, and can delete them and make them again
+- fixed the spelling of "Ukrainian" in the language lists
+- added Chinese (Traditional) to the native language list
+- moved the native language settings to a new "Native language support" settings page, and gave
+  them clearer names and descriptions
+- fixed free writing, free speaking and audio chat items that use the target language (or another
+  set language) for AI feedback.
+- Fixed connecting AI tools through MCP OAuth on Moodle 5.3 
+- Use the core_external web service classes (not deprecated external lib class)
+- Removed an unused script that loaded theme_boost/tether, which Moodle 5.3 no longer has
+- Replaced calls to print_error() and error(), which no longer exist in Moodle 5.3
+- Use the core_form/changechecker module after saving a modal form
+
+Version 1.1.60 (Build 2026102601)
+- added Azure TTS voices for 41 languages that had three or fewer voices (not counting Whisper
+  voices). Most get one female and one male voice, some get up to four. Their names end in "_a"
+- English (Ireland), German (Switzerland) and Basque now have their own TTS voices. Before, they
+  used the US English voices
+- added Arabic, Ukrainian, Vietnamese, Korean, French and German translations of the interface (#92)
+- added the strings that were missing from the Norwegian, Danish, Finnish, Japanese, Chinese and Spanish translations
+- AI prompts, AI generation template text and privacy text stay in English in all languages
+- Added auto forward setting to Video shadowing
+- Added play audio after completion setting to Word Shuffle.
+- Added setting to center next button and to relabel it to "Finish" on final item
+- Made the default for self check audio review to model->self (was model->self->model)
+- Fixes to better support RTL
+- Hide footer navigation on Moodle 5.3
+
+Version 1.1.59 (Build 2026101902)
+- increased padding on passage reading
+- added no-autoforward setting to listen-and-speak
+- fixed grade calc in audiochat that did not round long decimals
+- added support for Gemini Live 3.8 model in audiochat
+- made feedback on multichoice and multichoice quiz a bit more attractive
+- added a dropdown list feature in place of textboxes on passage gapfill
+- added a cards list display (as opposed to a cards cards display)
+- added a speed control to the TTS dialog
+- AI feedback in audio chat, free writing and free speaking is now in "easy [target language]" when the
+  native language is the same as the target language (#86)
+- added a {feedback language} placeholder to AI feedback prompts. Existing audio chat feedback prompts
+  are updated to use it
+- AI generation templates no longer ask for a native language. They use the native language set
+  in the MiniLesson settings. If it is not set, or is the same as the target language, definitions
+  and translations are in easy target language
+- AI graded items made by AI generation templates now give feedback in the lesson's native language
+  (some had a fixed language, such as Japanese)
+- audio chat prompts now say "The student is learning to speak [target language]" instead of naming
+  the student's native language. Existing admin prompts and audio chat items are updated
+- if a lesson has no native language set, AI feedback is now in easy target language. Before, audio
+  chat gave feedback in English, and free writing and free speaking did not set a language
+- AI generation template names and descriptions are now the same in the template chooser, the
+  generation form, the template editor and the web services
+- the AI generation form now shows the template name, and the lesson's target and native languages,
+  at the top
+
+Version 1.1.58 (Build 2026101300)
+- Added list view to cards item type
+- Added drop down option for passage gap fill
+- Added feedback LTR / LTR support in MC and MC Quiz items. And improved translation
+
+Version 1.1.57 (Build 2026092900)
+- Added new item type Self Check.
+- Some UI updates
+
+Version 1.1.56 (Build 2026092202)
+- Renamed "Chat Agent" to "AI Assistant".
+- Free speaking and passage reading now work properly on Android Chrome. 
+- Streaming speech recognition no longer loses words when its token is refreshed.
+- Streaming speech recognition keeps the last words spoken when the student stops recording.
+- Cached speech tokens are only reused if they have at least 2 minutes left.
+- AI grading now adds punctuation to speech transcripts that have none.
+- Fiction item added some syntax features and bug fixes
+
+Version 1.1.55 (Build 2026091700)
+- Fixed AudioChat hallucinations on silent messages
+- Improved some AIGen templates
+- Improved formatting of AudioChat feedback
+- Added export item button on items page (so you don't need to export the whole lesson)
+- Some changes to feedback language options in audiochat/freespeaking/freewriting
+
+Version 1.1.54 (Build 2026091200)
+- Added a chat agent. On the new Assistant tab, teachers build a lesson by chatting with an AI.
+  They can attach a PDF, an image, or an exported lesson (.json). The agent shows a plan and asks
+  before it creates or imports items. There is a daily limit, but if you blow over it you can supply your own Gemini token
+- AI generation now tries once more if Cloud Poodll returns a reply that can not be read. Failed
+  calls are logged when developer debugging is on.
+- Added an image style option to the Word Practice v1, v3 and v4, Vocab Cards, and Vocab Cards
+  (upload with markup) templates.
+- The Fluency (upload sentences with markup) template now uses the sentences exactly as typed.
+- Added Tigrinya as an option in native languages list.
+
+Version 1.1.53 (Build 2026090700)
+- Added several language files
+- improved formatting of tts dialog
+- added tts voice to fiction item 
+- added narrative-style/spatial-map distinction to AI generate for fiction
+- added feedback to multichoice quiz item
+- added "native language translation" admin/instance setting that enables it on: fiction messages, multichoice feedback, TTS Dialog
+
+Version 1.1.52 (Build 2026083103)
+- Fixes for poor prompt following AI on MCP
+- Fixes for lesson bank endless scroll
+
+Version 1.1.49 (Build 2026082801)
+- Refactored MCP API to use the shared local_oauthmcp plugin for authentication
+- Added support for OAuth2 clients
+- Minor UI improvements
+
+Version 1.1.48 (Build 2026081600)
+- Added in-app free trial provisioning workflow
+
+Version 1.1.47 (Build 2026081500)
+- Added ai image generation style to templates that had none 
+- Removed unneccessary mywords js files
+- Added numbered badges to wordcards mc choices so they can be answered easily from keyboard
+
+Version 1.1.45 (Build 2026072600)
+- Added support for Camp-Registry and CI
+
+Version 1.1.44 (Build 2026072500)
+- Item types are now enabled unless explicitly disabled, so a newly installed item type works
+  immediately and is no longer switched off by a MiniLesson update
+- Item types are discovered from the installed subplugins rather than a list in the parent plugin,
+  and each item type now supplies its own display name
+- Added the missing admin capability and sesskey checks to the enable/disable item type action
+- Item types now declare their own behaviour (experimental, layout, AI grading, translation, page
+  requirements, splash screen styling) instead of the parent plugin special-casing them by name
+- Authoring form previews are now generic: an item type renders its own preview, so the slides
+  preview no longer lives in the parent plugin's lib.php
+- An item type can now be uninstalled if no lesson uses it (previously never)
+
+Version 1.1.43 (Build 2026071800)
+- Added new APIs for agents so they can create import files directly
+- Fixed issue with word counter in free speaking item when using AssemblyAI
+- Added support for MCP and Custom GPT by refactoring openapi.php (see https://support.poodll.com/en/support/solutions/articles/19000175579-using-ai-agents-to-generate-minilessons)
+- various AIGEN template tweaks
+
+Version 1.1.42 (Build 2026071600)
+- Added new item type multichoice quiz
+- Altered textblock rendering so as not to double up new lines
+- Added extra int fields
+- Added ABCD display option to multichoicequiz and multichoice item
+
+Version 1.1.41 (Build 2026071201)
+- Added new item type "wordcards"
+- Added 3 new (and better) fiction item skins
+- improved fiction item translate feature
+- Added community page to free speaking / free writing
+- Restricted access to aigen_dev page to site managers
+- Improved the "continue attempt" dialog
+
+Version 1.1.40 (Build 2026062200)
+- Added many new AI Generate templates
+- Added random feature to wordshuffle, gapfills, and cards
+- Fixed audiochat question text  when missing question text 
+- Fixed audiochat sessions that cut out at 10 mins with gemini/cloudpoodll
+
+Version 1.1.39 (Build 2026061102)
+- Added Cards and Video Shadowing item types
+- JS Tidy up
+
+Version 1.1.37 (Build 2026060300)
+- Added a local DB table for caching media urls
+- Improved cminfo fetching
+- Implemented missing DB tidy up on activity delete
+- Standardized copyright labels
+
+Version 1.1.36 (Build 2026052200)
+- Fixed broken audio chat when using openai (old model no longer available)
+
+Version 1.1.35 (Build 2026051300)
+- Fix for error with some items using progress timer
+- Better display of topic in AudioChat
+- Fixed issue with AudioChat not enabling if API keys were not set
+
+Version 1.1.34 (Build 2026050100)
+- Fixed "getting-ready" animation for audio chat.
+- Added Gemini and Cloud Poodll providers for Audio Chat
+- Added AI Helper to slides and fiction item type forms.
+
+Version 1.1.33 (Build 2026042200)
+- Fix for issue where grade property sometimes not present in session results
+- Fix for broken syntax check in fiction item.
+- Attempted fix for issue where Audio Chat sometimes was not graded.
+- Added HTML format as an option alongside Markdown for Slides item.
+
+Version 1.1.32 (Build 2026042000)
+- Updates for Moodle 5.2 (now requires Moodle 4.3)
+- Added support for core/modal API (dropped support for legacy modal_factory)
+- Large refactoring of item types as subplugins
+- Fixed issue where error might show on viewing previously submitted minilesson
+
 Version 1.1.31 (Build 2026040100)
 - IF tweaks
 

@@ -1,5 +1,4 @@
 <?php
-
 // This file is part of Moodle - http://moodle.org/
 //
 // Moodle is free software: you can redistribute it and/or modify
@@ -23,11 +22,11 @@ use stdClass;
  * Class template_tag_manager
  *
  * @package    mod_minilesson
- * @copyright  2025 YOUR NAME <your@email.com>
+ * @copyright  2015 Justin Hunt (poodllsupport@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-class template_tag_manager
-{
+class template_tag_manager {
+
     /**
      * @var string Template tag table name
      */
@@ -52,12 +51,15 @@ class template_tag_manager
      * get predefined tags
      * @return array
      */
-    public static function get_predefined_tags()
-    {
+    public static function get_predefined_tags() {
+        // Note it is not safe to edit or remove tags because they are effectively keys on existing templates
         return [
             'Speaking',
             'Listening',
+            'Reading',
+            'Writing',
             'Vocabulary Practice',
+            'Pronunciation',
             'Video',
             'Grammar Instruction',
         ];
@@ -67,8 +69,7 @@ class template_tag_manager
      * get single or multiple tags
      * @return array
      */
-    public static function get_singleormulti_tags()
-    {
+    public static function get_singleormulti_tags() {
         return [
             'Single-Item',
             'Multi-Item',
@@ -76,35 +77,16 @@ class template_tag_manager
     }
 
     /**
-     * get itrmtype tags
+     * Get the item type tags.
+     *
+     * These are the tags that identify a lesson template by the item types it uses, so this
+     * covers every installed item type (including disabled ones, whose tags may still be stored
+     * against existing templates).
+     *
      * @return array
      */
-    public static function get_itemtype_tags()
-    {
-        return [
-            constants::TYPE_MULTICHOICE,
-            constants::TYPE_MULTIAUDIO,
-            constants::TYPE_DICTATIONCHAT,
-            constants::TYPE_DICTATION,
-            constants::TYPE_SPEECHCARDS,
-            constants::TYPE_LISTENREPEAT,
-            constants::TYPE_PAGE,
-            constants::TYPE_SHORTANSWER,
-            constants::TYPE_SGAPFILL,
-            constants::TYPE_LGAPFILL,
-            constants::TYPE_TGAPFILL,
-            constants::TYPE_PGAPFILL,
-            constants::TYPE_SPACEGAME,
-            constants::TYPE_FREEWRITING,
-            constants::TYPE_FREESPEAKING,
-            constants::TYPE_FLUENCY,
-            constants::TYPE_PASSAGEREADING,
-            constants::TYPE_AUDIOCHAT,
-            constants::TYPE_WORDSHUFFLE,
-            constants::TYPE_SCATTER,
-            constants::TYPE_SLIDES,
-            constants::TYPE_FICTION,
-        ];
+    public static function get_itemtype_tags() {
+        return utils::fetch_itemtypes();
     }
 
     /**
@@ -114,8 +96,7 @@ class template_tag_manager
      *  selected from predefined tags {@see template_tag_manager::get_predefined_tags()}
      * @return void
      */
-    public static function store_template_tags(stdClass $template, array $predefinedtags = [])
-    {
+    public static function store_template_tags(stdClass $template, array $predefinedtags = []) {
         global $DB;
 
         if (!empty($template->id)) {
@@ -133,7 +114,7 @@ class template_tag_manager
                     $tagrecord->timecreated = time();
                     $tagrecord->tagname = $tagtype;
                     $tagrecord->id = $DB->insert_record(self::DBTABLE, $tagrecord);
-                } elseif ($tagrecord->tagname != $tagtype) {
+                } else if ($tagrecord->tagname != $tagtype) {
                     $tagrecord->tagname = $tagtype;
                     $tagrecord->timemodified = time();
                     $DB->update_record(self::DBTABLE, $tagrecord);
@@ -204,8 +185,7 @@ class template_tag_manager
      * @param int $type The tag type
      * @return string[] Array of tag objects
      */
-    public static function get_current_tags($templateid, $type = self::TYPE_PREDEFINED)
-    {
+    public static function get_current_tags($templateid, $type = self::TYPE_PREDEFINED) {
         global $DB;
         return $DB->get_records_select(
             self::DBTABLE,

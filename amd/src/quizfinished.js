@@ -1,8 +1,9 @@
 define(
-    ['jquery', 'core/log','core/modal_factory','core/str','core/modal_events',
+    ['jquery', 'core/log','core/modal_save_cancel','core/str', 'core/modal_events',
         'mod_minilesson/definitions','core/templates', 'mod_minilesson/correctionsmarkup',
-        'mod_minilesson/passagereading'],
-    function ($, log,ModalFactory, str, ModalEvents, def, templates, correctionsmarkup, passagereading) {
+        'mod_minilesson/communitypage', 'mod_minilesson/translatetext'],
+    function ($, log,ModalSaveCancel, str, ModalEvents, def, templates, correctionsmarkup, communitypage,
+            translatetext) {
         "use strict"; // jshint ;_;
 
     /*
@@ -40,8 +41,7 @@ define(
                     }
 
                   //if its a reattempt, confirm and proceed
-                    ModalFactory.create({
-                        type: ModalFactory.types.SAVE_CANCEL,
+                    ModalSaveCancel.create({
                         title: that.strings.reattempttitle,
                         body: that.strings.reattemptbody
                             })
@@ -64,22 +64,48 @@ define(
                             showbutton.textContent = showbutton.dataset.showText;
                         }
                     }
-                })
+                });
+
+                $('body').on('click','.mod_minilesson_finishedcpagelink',function (e) {
+                    e.preventDefault();
+                    var itemid = $(this).data('itemid');
+                    var thetarget = $(this).data('target');
+                    if (thetarget === undefined) {
+                        return;
+                    }
+                    var container = $('#' + thetarget);
+                    if (container.length === 0) {
+                        return;
+                    }
+                    if (container.is(':visible')) {
+                        container.hide();
+                        return;
+                    }
+                    var instance = container.data('cpageinstance');
+                    if (!instance) {
+                        instance = communitypage.clone();
+                        instance.init(container, itemid, {});
+                        container.data('cpageinstance', instance);
+                    }
+                    //always (re)load, so submissions shared since the page was opened show up
+                    instance.load();
+                });
 
                 $('body').on('click','.mod_minilesson_finishedanswerdetailslink',function (e) {
-                            e.preventDefault();
-                            var type = $(this).data('type');
-                            var resultstemplate = $(this).data('resultstemplate');
-                            var resultsdata = $(this).data('resultsdata');
-                            var teacherreport = $(this).data('teacherreport');
-                            resultsdata.teacherreport = teacherreport;
+                    e.preventDefault();
+                    var resultstemplate = $(this).data('resultstemplate');
+                    var resultsdata = $(this).data('resultsdata');
+                    var teacherreport = $(this).data('teacherreport');
+                    resultsdata.teacherreport = teacherreport;
 
-                            var thetarget = $(this).data('target');
+                    var thetarget = $(this).data('target');
                     if (thetarget === undefined) {
-                        return;}
+                        return;
+                    }
                     var resultsbox = $('#' + thetarget);
                     if (resultsbox === undefined) {
-                        return;}
+                        return;
+                    }
                     if (resultsbox.is(':visible')) {
                         resultsbox.hide();
                         return;
@@ -89,9 +115,11 @@ define(
                         return;
                     }
         //otherwise load the results and show the box
-                    templates.render('mod_minilesson/' + resultstemplate,resultsdata).then(
+                    templates.render(resultstemplate,resultsdata).then(
                         function (html,js) {
                             resultsbox.html(html);
+                            //wire up any translate icons the item's results template rendered
+                            translatetext.init(resultsbox);
                             //do corrections markup .. if we have them
                             if (resultsdata.hasOwnProperty('grammarerrors')) {
                                 correctionsmarkup.init({ "correctionscontainer": resultsbox,
@@ -101,7 +129,9 @@ define(
                             }
                             //do passage results
                             if (resultsdata.hasOwnProperty('unreached')) {
-                                passagereading.doComparisonMarkup(resultsdata.comparison,thetarget);
+                                require([`${def.get_sub_component('passagereading')}/itemtype`], passagereading => {
+                                    passagereading.doComparisonMarkup(resultsdata.comparison,thetarget);
+                                });
                             }
 
                             //show and hide

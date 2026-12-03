@@ -28,7 +28,7 @@ use stdClass;
  * Class templates
  *
  * @package    mod_minilesson
- * @copyright  2025 YOUR NAME <your@email.com>
+ * @copyright  2015 Justin Hunt (poodllsupport@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class templates extends dynamictable
@@ -48,6 +48,7 @@ class templates extends dynamictable
 
         $cols['id'] = get_string('col:templateid', constants::M_COMPONENT);
         $cols['name'] = get_string('col:name', constants::M_COMPONENT);
+        $cols['agentonly'] = get_string('templateagentonly', constants::M_COMPONENT);
         $cols['timemodified'] = get_string('col:timemodified', constants::M_COMPONENT);
         $cols['action'] = get_string('col:action', constants::M_COMPONENT);
         $this->define_columns(array_keys($cols));
@@ -88,7 +89,7 @@ class templates extends dynamictable
         $o[] = $this->renderer->render($editbutton);
 
         $duplicatebutton = new action_link(
-            new moodle_url($this->baseurl, ['action' => 'duplicate', 'templateid' => $record->id,  'sesskey' => sesskey()]),
+            new moodle_url($this->baseurl, ['action' => 'duplicate', 'templateid' => $record->id]),
             $this->renderer->pix_icon('t/copy', $this->strings['duplicate'])
         );
         $o[] = $this->renderer->render($duplicatebutton);
@@ -100,13 +101,17 @@ class templates extends dynamictable
         $o[] = $this->renderer->render($downloadbutton);
 
         $deletebutton = new action_link(
-            new moodle_url($this->baseurl, ['action' => 'delete', 'templateid' => $record->id, 'sesskey' => sesskey()]),
+            new moodle_url($this->baseurl, ['action' => 'delete', 'templateid' => $record->id]),
             $this->renderer->pix_icon('t/delete', $this->strings['delete'])
         );
-        $deletebutton->add_action(new confirm_action(get_string('templatedeleteconfirmation', constants::M_COMPONENT)));
         $o[] = $this->renderer->render($deletebutton);
 
         return join(' ', $o);
+    }
+
+    public function col_agentonly(stdClass $record)
+    {
+        return !empty($record->agentonly) ? get_string('yes') : get_string('no');
     }
 
     public function col_timemodified(stdClass $record)

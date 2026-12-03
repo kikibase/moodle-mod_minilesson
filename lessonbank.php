@@ -1,5 +1,4 @@
 <?php
-
 // This file is part of Moodle - http://moodle.org/
 //
 // Moodle is free software: you can redistribute it and/or modify
@@ -62,7 +61,7 @@ $PAGE->set_heading(get_string('lessonbank', constants::M_COMPONENT));
 
 if ($moduleinstance->foriframe == 1 || $moduleinstance->pagelayout == 'embedded') {
     $PAGE->set_pagelayout('embedded');
-} elseif ($config->enablesetuptab || $moduleinstance->pagelayout == 'popup') {
+} else if ($config->enablesetuptab || $moduleinstance->pagelayout == 'popup') {
     $PAGE->set_pagelayout('popup');
 } else {
     $PAGE->set_pagelayout('incourse');
@@ -98,15 +97,34 @@ if (!empty($translateimportid) || ($restore && confirm_sesskey())) {
                 $translateditems = $theimport->call_translate($itemsjson, $importfromlang, $importtolang);
                 if (is_array($translateditems)) {
                     $importdata->items = $translateditems;
-                } elseif ($translateditems && utils::is_json($translateditems)) {
+                } else if ($translateditems && utils::is_json($translateditems)) {
                     $importdata->items = json_decode($translateditems);
                 }
             }
             $theimport->set_reader($importdata, true);
         }
         if (empty($errormessage)) {
-            $theimport->import_process();
-            redirect($url, get_string('lessonitemcreate', constants::M_COMPONENT), null, 'success');
+            // A lesson from the bank cannot be fixed before it is imported, so import items that fail
+            // the content checks and say so; they can be fixed on the item form afterwards.
+            $theimport->set_skip_content_checks(true);
+            $results = $theimport->import_process();
+            if ($results->failed == 0 && !empty($results->warnings)) {
+                $warnmessage = get_string(
+                    'importcompletedwithwarnings',
+                    constants::M_COMPONENT,
+                    ['imported' => $results->imported, 'warned' => count($results->warnings)]
+                );
+                redirect($url, $warnmessage, null, 'warning');
+            }
+            if ($results->failed == 0) {
+                redirect($url, get_string('lessonitemcreate', constants::M_COMPONENT), null, 'success');
+            }
+            $partialmessage = get_string(
+                'importpartial',
+                constants::M_COMPONENT,
+                ['imported' => $results->imported, 'total' => $results->total]
+            );
+            redirect($url, $partialmessage, null, 'warning');
         }
         redirect($url, $errormessage, null, 'warning');
     } else {
@@ -115,13 +133,24 @@ if (!empty($translateimportid) || ($restore && confirm_sesskey())) {
 }
 
 
-$searchform = new lessonbank_form($url, [], 'post', '', ['id' => 'lessonbank_filters']);
-$searchform->set_data(['searchgroup[language]' => $moduleinstance->ttslanguage]);
+$searchform = new lessonbank_form($moduleinstance->ttslanguage);
 
-$PAGE->requires->js_call_amd('mod_minilesson/searchlesson', 'registerFilter');
+// Build item type icon map: label → icon URL.
+$itemtypeiconmap = [];
+foreach (utils::fetch_itemtypes() as $itemtype) {
+    $label = utils::get_subitem_name($itemtype);
+    $iconurl = $OUTPUT->image_url('icon', utils::get_sub_component($itemtype))->out(false);
+    $itemtypeiconmap[$label] = $iconurl;
+}
+
+$PAGE->requires->js_call_amd('mod_minilesson/searchlesson', 'registerFilter', [
+    'opts' => [
+        'nativelang' => $moduleinstance->nativelang,
+    ],
+]);
 $lessonbankcontrolsdata = [
     'lessonbankitemcount' => get_string('foundlessons', constants::M_COMPONENT, 0),
-    'paginationoptions' => [10, 25, 50, 100]
+    'itemtypeiconmap' => json_encode($itemtypeiconmap),
 ];
 
 echo $renderer->header($moduleinstance, $cm, 'lessonbank', null, get_string('lessonbank', constants::M_COMPONENT));

@@ -1,4 +1,4 @@
-define(['jquery'], function($) {
+define(['jquery', 'core/ajax', 'core/modal', 'core/modal_events', 'core/templates', 'core/str'], function($, Ajax, Modal, ModalEvents, Templates, Str) {
 /* eslint-disable */
 var CodeEditor = (() => {
   var __defProp = Object.defineProperty;
@@ -30112,8 +30112,8 @@ var CodeEditor = (() => {
         }
         if (stream.match(/^[a-zA-Z_][a-zA-Z0-9_]*/)) {
           let word = stream.current();
-          let isKeyword = /^(?:if|else|elseif|endif|set|jump|detour|return|declare|picture|audio|video|translate|once|endonce|to|is|not|and|or|true|false)\b/i.test(word);
-          let isFunction = /^(?:dice|visited)\b/i.test(word);
+          let isKeyword = /^(?:if|else|elseif|endif|set|jump|detour|return|stop|declare|picture|audio|video|translate|once|endonce|to|is|not|and|or|true|false)\b/i.test(word);
+          let isFunction = /^(?:dice|visited|node_name|currentNode)\b/i.test(word);
           if (state.commandName) {
             state.commandName = false;
             return "keyword";
@@ -30180,6 +30180,7 @@ var CodeEditor = (() => {
     { label: "jump", type: "keyword", info: "Jumps to another node" },
     { label: "detour", type: "keyword", info: "Jumps to another node and returns" },
     { label: "return", type: "keyword", info: "Returns from a detour" },
+    { label: "stop", type: "keyword", info: "Ends the story" },
     { label: "declare", type: "keyword", info: "Initializes a new variable" },
     { label: "set", type: "keyword", info: "Updates an existing variable" },
     { label: "if", type: "keyword", info: "Conditional logic block" },
@@ -30242,7 +30243,7 @@ var CodeEditor = (() => {
               message: `Commands must be lowercase. Found: ${cmdName}`
             });
           }
-          const validCommands = ["jump", "detour", "return", "declare", "set", "if", "elseif", "else", "endif", "picture", "audio", "video", "translate", "once", "endonce"];
+          const validCommands = ["jump", "detour", "return", "stop", "declare", "set", "if", "elseif", "else", "endif", "picture", "audio", "video", "translate", "once", "endonce"];
           if (!validCommands.includes(cmdName.toLowerCase())) {
             diagnostics.push({
               from: cmdStartPos,
@@ -30301,6 +30302,22 @@ var CodeEditor = (() => {
     ]),
     EditorView.lineWrapping
   ];
+  var getMoodle = () => window.CodeEditor ? window.CodeEditor.Moodle : null;
+  var languageConf = new Compartment();
+  function getLanguageExtension(lang) {
+    if (lang === "yarn") {
+      return [
+        yarnLanguage,
+        yarnLinter,
+        autocompletion({ override: [yarnCompletions] })
+      ];
+    } else if (lang === "markdown") {
+      return [markdown()];
+    } else if (lang === "html") {
+      return [html()];
+    }
+    return [];
+  }
   function setupCodeEditor(elementId, config2 = {}) {
     let element = typeof elementId === "string" ? document.getElementById(elementId) : elementId;
     if (!element) {
@@ -30309,16 +30326,6 @@ var CodeEditor = (() => {
     }
     let isTextArea = element.tagName === "TEXTAREA";
     let docContent = config2.doc !== void 0 ? config2.doc : isTextArea ? element.value : "";
-    let languageExtension = [];
-    if (config2.language === "yarn") {
-      languageExtension = [
-        yarnLanguage,
-        yarnLinter,
-        autocompletion({ override: [yarnCompletions] })
-      ];
-    } else if (config2.language === "markdown") {
-      languageExtension = [markdown()];
-    }
     let maxLines = config2.lines || 30;
     let editorTheme = EditorView.theme({
       "&": {
@@ -30336,7 +30343,7 @@ var CodeEditor = (() => {
       doc: docContent,
       extensions: [
         basicSetup,
-        languageExtension,
+        languageConf.of(getLanguageExtension(config2.language)),
         editorTheme,
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
@@ -30354,16 +30361,144 @@ var CodeEditor = (() => {
       state,
       ...isTextArea ? {} : { parent: element }
     });
+    const container = document.createElement("div");
+    container.className = "mod_minilesson_codeeditor_container";
+    container.style.position = "relative";
+    container.style.width = "100%";
+    container.style.maxWidth = "1200px";
+    container.style.marginTop = "40px";
     if (isTextArea) {
       element.style.display = "none";
-      element.parentNode.insertBefore(view.dom, element.nextSibling);
+      element.parentNode.insertBefore(container, element.nextSibling);
+      container.appendChild(view.dom);
+    } else {
+      element.appendChild(container);
+      container.appendChild(view.dom);
     }
+    if (config2.aihelper) {
+      addAIHelperButton(container, view, config2);
+    }
+    element.addEventListener("ml_codeeditor_set_language", (e) => {
+      const newLang = e.detail.language;
+      if (newLang) {
+        console.log("CodeEditor: Switching language to " + newLang);
+        config2.language = newLang;
+        view.dispatch({
+          effects: languageConf.reconfigure(getLanguageExtension(newLang))
+        });
+      }
+    });
+    element.addEventListener("ml_slides_contenttype_change", (e) => {
+      const newLang = e.detail.language;
+      element.dispatchEvent(new CustomEvent("ml_codeeditor_set_language", { detail: { language: newLang } }));
+    });
+    element.addEventListener("ml_codeeditor_set_content", (e) => {
+      const newContent = e.detail.content || "";
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: newContent }
+      });
+    });
     return view;
+  }
+  function addAIHelperButton(container, view, config2) {
+    const button = document.createElement("button");
+    button.className = "btn btn-secondary btn-sm mod_minilesson_aihelper_btn";
+    button.innerHTML = '<i class="fa fa-magic"></i> AI Wizard';
+    button.title = "AI Helper";
+    button.style.position = "absolute";
+    button.style.top = "-35px";
+    button.style.right = "0";
+    button.style.zIndex = "10";
+    container.appendChild(button);
+    button.addEventListener("click", (e) => {
+      e.preventDefault();
+      openAIHelperModal(view, config2);
+    });
+  }
+  function openAIHelperModal(view, config2) {
+    const Moodle = getMoodle();
+    if (!Moodle) {
+      console.error("Moodle APIs not available");
+      return;
+    }
+    const { Ajax, Modal, ModalEvents, Templates, Str } = Moodle;
+    Modal.create({
+      title: Str.get_string("aihelper_modal_title", "mod_minilesson"),
+      body: Templates.render("mod_minilesson/aihelper_modal", {
+        placeholder: config2.ai_placeholder || ""
+      }),
+      footer: Templates.render("mod_minilesson/aihelper_modal_footer", {}),
+      large: false
+    }).then((modal) => {
+      modal.show();
+      const root = modal.getRoot();
+      root.on("click", '[data-action="generate"]', () => {
+        const promptInput = root.find("#mod_minilesson_aihelper_prompt");
+        const generateBtn = root.find('[data-action="generate"]');
+        const responseContainer = root.find(".mod_minilesson_aihelper_response_container");
+        const responsePre = root.find("#mod_minilesson_aihelper_response");
+        const loading = root.find(".mod_minilesson_aihelper_loading");
+        const applyBtn = root.find('[data-action="apply"]');
+        const prompt = promptInput.val();
+        if (!prompt) return;
+        loading.removeClass("d-none");
+        responseContainer.addClass("d-none");
+        generateBtn.prop("disabled", true);
+        Ajax.call([{
+          methodname: "mod_minilesson_fetch_codeeditor_aihelp",
+          args: {
+            itemtype: config2.itemtype,
+            language: config2.language,
+            prompt,
+            currentcode: view.state.doc.toString(),
+            contextid: config2.contextid
+          }
+        }])[0].then((res) => {
+          loading.addClass("d-none");
+          generateBtn.prop("disabled", false);
+          if (res.status) {
+            console.log("AI Generation successful using: " + res.provider);
+            responsePre.text(res.response);
+            responseContainer.removeClass("d-none");
+            applyBtn.removeClass("d-none");
+            generateBtn.addClass("d-none");
+          } else {
+            console.log("AI Generation failed using: " + res.provider);
+            responsePre.text("Error: " + (res.message || "Unknown error"));
+            responseContainer.removeClass("d-none");
+          }
+        }).catch((e) => {
+          loading.addClass("d-none");
+          generateBtn.prop("disabled", false);
+          responsePre.text("Error: " + e.message);
+          responseContainer.removeClass("d-none");
+          console.error(e);
+        });
+      });
+      root.on("click", '[data-action="apply"]', () => {
+        const responsePre = root.find("#mod_minilesson_aihelper_response");
+        const newContent = responsePre.text();
+        const transaction = view.state.update({
+          changes: { from: 0, to: view.state.doc.length, insert: newContent }
+        });
+        view.dispatch(transaction);
+        modal.hide();
+      });
+      root.on("click", '[data-action="cancel"]', () => {
+        modal.hide();
+      });
+      modal.getRoot().on(ModalEvents.hidden, () => {
+        modal.destroy();
+      });
+      return modal;
+    });
   }
   window.setupCodeEditor = setupCodeEditor;
   return __toCommonJS(index_exports);
 })();
 
+window.CodeEditor = CodeEditor;
+CodeEditor.Moodle = { Ajax, Modal, ModalEvents, Templates, Str };
 return {
   setupCodeEditor: CodeEditor.setupCodeEditor
 };

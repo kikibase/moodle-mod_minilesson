@@ -1,47 +1,10 @@
 define(
-    ['jquery', 'core/log', 'mod_minilesson/definitions', 'core/templates', 'core/ajax',
-        'mod_minilesson/dictation', 'mod_minilesson/dictationchat', 'mod_minilesson/multichoice', 'mod_minilesson/multiaudio',
-        'mod_minilesson/speechcards', 'mod_minilesson/listenrepeat',
-        'mod_minilesson/page', 'mod_minilesson/smartframe', 'mod_minilesson/shortanswer',
-        'mod_minilesson/listeninggapfill', 'mod_minilesson/typinggapfill', 'mod_minilesson/speakinggapfill',
-        'mod_minilesson/spacegame', 'mod_minilesson/fluency', 'mod_minilesson/freespeaking',
-        'mod_minilesson/freewriting', 'mod_minilesson/passagereading', 'mod_minilesson/h5p',
-        'mod_minilesson/conversation', 'mod_minilesson/compquiz', 'mod_minilesson/passagegapfill',
-        'mod_minilesson/audiochat', 'mod_minilesson/wordshuffle', 'mod_minilesson/scatter',
-        'mod_minilesson/slides', 'mod_minilesson/fiction', 'mod_minilesson/progresstimer'],
+    ['jquery', 'core/log', 'mod_minilesson/definitions', 'core/ajax',],
     function (
         $,
         log,
         def,
-        templates,
         Ajax,
-        dictation,
-        dictationchat,
-        multichoice,
-        multiaudio,
-        speechcards,
-        listenrepeat,
-        page,
-        smartframe,
-        shortanswer,
-        listeninggapfill,
-        typinggapfill,
-        speakinggapfill,
-        spacegame,
-        fluency,
-        freespeaking,
-        freewriting,
-        passagereading,
-        h5p,
-        conversation,
-        compquiz,
-        passagegapfill,
-        audiochat,
-        wordshuffle,
-        scatter,
-        slides,
-        fiction,
-        progresstimer
     ) {
         "use strict"; // jshint ;_;
 
@@ -65,6 +28,9 @@ define(
             controls: {},
             submitbuttonclass: 'mod_minilesson_quizsubmitbutton',
             stepresults: [],
+            loadpromises: [],
+            // When retrying one item from the finish page: its position in the lesson. Else -1.
+            retryindex: -1,
 
             init: function (quizcontainer, activitydata, cmid, attemptid, polly) {
                 this.quizdata = activitydata.quizdata;
@@ -82,6 +48,13 @@ define(
                 this.useanimatecss = activitydata.useanimatecss;
                 this.showitemreview = activitydata.showitemreview;
                 this.stepresults = activitydata.stepresults;
+                if (typeof activitydata.retryindex === 'number') {
+                    this.retryindex = activitydata.retryindex;
+                }
+                // The lowest score for 1 to 5 stars (site setting), so items rate scores as the results page does.
+                if (Array.isArray(activitydata.starthresholds) && activitydata.starthresholds.length === 5) {
+                    this.starthresholds = activitydata.starthresholds;
+                }
 
                 this.prepare_html();
                 this.init_questions(this.quizdata, polly);
@@ -99,115 +72,28 @@ define(
             init_questions: function (quizdata, polly) {
                 var dd = this;
                 $.each(quizdata, function (index, item) {
-                    switch (item.type) {
-                        case def.qtype_dictation:
-                            dictation.clone().init(index, item, dd, polly);
-                            break;
-                        case def.qtype_dictationchat:
-                            dictationchat.clone().init(index, item, dd, polly);
-                            break;
-                        case def.qtype_multichoice:
-                            multichoice.clone().init(index, item, dd);
-                            break;
-                        case def.qtype_multiaudio:
-                            multiaudio.clone().init(index, item, dd);
-                            break;
-                        case def.qtype_speechcards:
-                            //speechcards init needs to occur when it is visible. lame.
-                            // so we do that in do_next function, down below
-                            speechcards.clone().init(index, item, dd);
-                            break;
-                        case def.qtype_listenrepeat:
-                            listenrepeat.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_page:
-                            page.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_smartframe:
-                            smartframe.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_shortanswer:
-                            shortanswer.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_listeninggapfill:
-                            listeninggapfill.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_typinggapfill:
-                            typinggapfill.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_speakinggapfill:
-                            speakinggapfill.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_spacegame:
-                            spacegame.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_fluency:
-                            fluency.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_freespeaking:
-                            freespeaking.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_freewriting:
-                            freewriting.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_passagereading:
-                            passagereading.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_h5p:
-                            h5p.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_conversation:
-                            conversation.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_compquiz:
-                            compquiz.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_passagegapfill:
-                            passagegapfill.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_audiochat:
-                            audiochat.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_wordshuffle:
-                            wordshuffle.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_scatter:
-                            scatter.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_slides:
-                            slides.clone().init(index, item, dd);
-                            break;
-
-                        case def.qtype_fiction:
-                            fiction.clone().init(index, item, dd);
-                            break;
-                    }
-
+                    dd.loadpromises.push(new Promise(resolve => require(
+                        [`${def.get_sub_component(item.type)}/itemtype`],
+                        module => {
+                            resolve(module.clone().init(index, item, dd, polly));
+                        })
+                    )
+                    );
                 });
 
-                //TTS in question headers
+                // TTS in question headers.
                 $("audio.mod_minilesson_itemttsaudio").each(function () {
                     var that = this;
-                    polly.fetch_polly_url($(this).data('text'), $(this).data('ttsoption'), $(this).data('voice')).then(function (audiourl) {
+                    // if the URL is set (it should be set) continue.
+                    if ($(that).attr('src')) {
+                        return;
+                    }
+                    // If it is not set, fetch it now.
+                    polly.fetch_polly_url(
+                        $(this).data('text'),
+                        $(this).data('ttsoption'),
+                        $(this).data('voice')
+                    ).then(function (audiourl) {
                         $(that).attr("src", audiourl);
                     });
                 });
@@ -237,7 +123,8 @@ define(
                     var innerclass, innerhtml, html = "";
                     slice.forEach(function (i) {
                         innerclass = i < current ? "minilesson_quiz_progress_completed" : "minilesson_quiz_progress_incompleted";
-                        innerhtml = (i !== (slice.length - 1)) ? "<div class='" + innerclass + "' style='width: " + itemWidth + "%; '></div>" : "";
+                        innerhtml = (i !== (slice.length - 1)) ?
+                            "<div class='" + innerclass + "' style='width: " + itemWidth + "%; '></div>" : "";
                         if (i === current) {
                             html += "<div class='minilesson_quiz_progress_current'>";
                         }
@@ -264,8 +151,12 @@ define(
                         if (i === current) {
                             html += "<div class='minilesson_quiz_progress_current'>";
                         }
-                        html += "<div class='minilesson_quiz_progress_item " + (i === current ? 'minilesson_quiz_progress_item_current' : '') + " " + (i < current ? 'minilesson_quiz_progress_item_completed' : '') + "'>" + (i < current ? '<i class="fa fa-check"></i>' : i + 1) + "</div>";
-                        innerclass = (i === lastvalue && i < total - 2) ? "minilesson_quiz_progress_dashedline" : i < current ? "minilesson_quiz_progress_completed" : "minilesson_quiz_progress_incompleted";
+                        html += "<div class='minilesson_quiz_progress_item " +
+                            (i === current ? 'minilesson_quiz_progress_item_current' : '') + " " +
+                            (i < current ? 'minilesson_quiz_progress_item_completed' : '') + "'>" +
+                            (i < current ? '<i class="fa fa-check"></i>' : i + 1) + "</div>";
+                        innerclass = (i === lastvalue && i < total - 2) ? "minilesson_quiz_progress_dashedline" :
+                            i < current ? "minilesson_quiz_progress_completed" : "minilesson_quiz_progress_incompleted";
                         innerhtml = "<div class='" + innerclass + "' style='width: " + itemWidth + "%; '></div>";
                         if (i === current) {
                             html += "</div>";
@@ -279,6 +170,24 @@ define(
                 html += "";
                 $(".minilesson_quiz_progress").html(html);
 
+            },
+
+            /**
+             * Switch the lesson's last item's next button between "Next Page" and "Finish".
+             * Item types with a results page of their own call this when they show it, because
+             * only on the results page does the button finish the lesson. Other items ignore it.
+             *
+             * @param {number} index The item's index in the lesson
+             * @param {boolean} finish True to show "Finish", false to go back to "Next Page"
+             */
+            set_finish_label: function (index, finish) {
+                var item = this.quizdata[index];
+                if (!item || !item.finishonresults) {
+                    return;
+                }
+                var $button = $("#" + item.uniqueid + "_container .minilesson_nextbutton");
+                $button.find('[data-label="next"]').prop('hidden', finish);
+                $button.find('[data-label="finish"]').prop('hidden', !finish);
             },
 
             do_next: function (stepdata) {
@@ -307,31 +216,6 @@ define(
                     //show the question
 
                     dd.showStep($("#" + nextitem.uniqueid + "_container"), nextindex);
-                    //any per question type init that needs to occur can go here
-                    switch (nextitem.type) {
-                        case def.qtype_speechcards:
-                            //speechcards.init(nextindex, nextitem, dd);
-                            break;
-                        case def.qtype_dictation:
-                        case def.qtype_dictationchat:
-                        case def.qtype_multichoice:
-                        case def.qtype_multiaudio:
-                        case def.qtype_listenrepeat:
-                        case def.qtype_smartframe:
-                        case def.qtype_shortanswer:
-                        case def.qtype_spacegame:
-                        case def.qtype_fluency:
-                        case def.qtype_freespeaking:
-                        case def.qtype_freewriting:
-                        case def.qtype_passagereading:
-                        case def.qtype_h5p:
-                        case def.qtype_conversation:
-                        case def.qtype_compquiz:
-                        case def.qtype_audiochat:
-                        case def.qtype_slides:
-                        case def.qtype_fiction:
-                        default:
-                    }//end of nextitem switch
                 } else {
                     //just reload and re-fetch all the data to display
                     $(".minilesson_nextbutton").prop("disabled", true);
@@ -381,8 +265,20 @@ define(
             report_step_grade: function (stepdata) {
                 var dd = this;
 
+                // The step reported is a copy, so the item's own step data is not changed.
+                var step = $.extend({}, stepdata);
+                // Record which item the step is for, so a retry can tell if the lesson changed since.
+                var item = this.quizdata[stepdata.index];
+                if (item && !step.lessonitemid) {
+                    step.lessonitemid = item.id;
+                }
+                // A retried item runs on its own, as item 0. Its result belongs at its place in the lesson.
+                if (this.retryindex >= 0) {
+                    step.index = this.retryindex;
+                }
+
                 //store results locally
-                this.stepresults.push(stepdata);
+                this.stepresults.push(step);
 
                 //push results to server
                 var isasync = false;
@@ -390,7 +286,7 @@ define(
                     methodname: 'mod_minilesson_report_step_grade',
                     args: {
                         cmid: dd.cmid,
-                        step: JSON.stringify(stepdata),
+                        step: JSON.stringify(step),
                     },
                 }], isasync)[0];
                 log.debug("report_step_grade success: " + ret);
@@ -418,13 +314,21 @@ define(
                     $splashscreen.on('click', '[data-action="startmodule"]', () => $container.trigger("showElement"));
                     return;
                 }
-                $container.trigger("showElement");
+                Promise.allSettled(this.loadpromises).then(() => $container.trigger("showElement"));
             },
 
             start_quiz: function () {
-                const resumeindex = this.stepresults.length;
+                var resumeindex = this.stepresults.length;
+                const quizlength = this.quizdata.length;
+
+                // If an item had been removed shortening the lesson, we start from the beginning
+                if (resumeindex >= quizlength) {
+                    resumeindex = 0;
+                }
+
                 const $container = $("#" + this.quizdata[resumeindex].uniqueid + "_container");
                 this.showStep($container, resumeindex);
+
             },
 
             //this function is overridden by the calling class
@@ -465,6 +369,51 @@ define(
             },
 
             //text comparison functions follow===============
+
+            // The lowest score for 1, 2, 3, 4 and 5 stars. Replaced by the site setting in init().
+            starthresholds: [1, 19, 39, 59, 79],
+
+            /**
+             * The number of stars (0-5) for a score, from the site's star rating setting.
+             * The results page uses the same setting (\mod_minilesson\starrating::count()).
+             *
+             * @param {number} score The score, 0-100
+             * @returns {number} 0 to 5
+             */
+            starCount: function (score) {
+                score = Number(score);
+                if (isNaN(score)) {
+                    score = 0;
+                }
+                var stars = 0;
+                this.starthresholds.forEach(function (minimum, index) {
+                    if (score >= minimum) {
+                        stars = index + 1;
+                    }
+                });
+                return stars;
+            },
+
+            /**
+             * The number of stars (0-5) for a score that is checked against a pass mark, such as one
+             * spoken sentence. Reaching the pass mark gives 5 stars. Scores below it are shared out
+             * evenly over 0 to 4 stars.
+             *
+             * @param {number} score The score, 0-100
+             * @param {number} passmark The pass mark, 1-100
+             * @returns {number} 0 to 5
+             */
+            passStarCount: function (score, passmark) {
+                score = Number(score);
+                passmark = Number(passmark);
+                if (isNaN(score) || score <= 0) {
+                    return 0;
+                }
+                if (isNaN(passmark) || passmark <= 0 || score >= passmark) {
+                    return 5;
+                }
+                return Math.min(4, Math.floor((score / passmark) * 5));
+            },
 
             similarity: function (s1, s2) {
                 //we remove spaces because JP transcript and passage might be different. And who cares about spaces anyway?

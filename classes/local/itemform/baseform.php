@@ -1,25 +1,39 @@
 <?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 namespace mod_minilesson\local\itemform;
 
 ///////////////////////////////////////////////////////////////////////////
-//                                                                       //
+//
 // This file is part of Moodle - http://moodle.org/                      //
 // Moodle - Modular Object-Oriented Dynamic Learning Environment         //
-//                                                                       //
+//
 // Moodle is free software: you can redistribute it and/or modify        //
 // it under the terms of the GNU General Public License as published by  //
 // the Free Software Foundation, either version 3 of the License, or     //
 // (at your option) any later version.                                   //
-//                                                                       //
+//
 // Moodle is distributed in the hope that it will be useful,             //
 // but WITHOUT ANY WARRANTY; without even the implied warranty of        //
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         //
 // GNU General Public License for more details.                          //
-//                                                                       //
+//
 // You should have received a copy of the GNU General Public License     //
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.       //
-//                                                                       //
+//
 ///////////////////////////////////////////////////////////////////////////
 
 /**
@@ -31,13 +45,14 @@ namespace mod_minilesson\local\itemform;
  * @copyright  (C) 1999 onwards Justin Hunt  http://poodll.com
  */
 
-//why do we need to include this?
+// why do we need to include this?
 require_once($CFG->libdir . '/formslib.php');
 
 use mod_minilesson\constants;
 use mod_minilesson\local\formelement\sentenceprompt;
 use mod_minilesson\local\formelement\ttsaudio;
 use mod_minilesson\local\itemtype\item;
+use mod_minilesson\local\localtranslations;
 use mod_minilesson\utils;
 
 /**
@@ -49,13 +64,8 @@ use mod_minilesson\utils;
  * @copyright  2014 Justin Hunt
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-abstract class baseform extends \moodleform
-{
-    /**
-     * This is used to identify this itemtype.
-     * @var string
-     */
-    public $type;
+abstract class baseform extends \moodleform {
+
 
     /**
      * The simple string that describes the item type e.g. audioitem, textitem
@@ -68,19 +78,25 @@ abstract class baseform extends \moodleform
      * An array of options used in the htmleditor
      * @var array
      */
-    protected $editoroptions = array();
+    protected $editoroptions = [];
 
     /**
      * An array of options used in the filemanager
      * @var array
      */
-    protected $filemanageroptions = array();
+    protected $filemanageroptions = [];
 
     /**
      * The module instance
-     * @var array
+     * @var array|object
      */
     protected $moduleinstance = null;
+
+    /**
+     * The context of the module
+     * @var \context
+     */
+    protected $context = null;
 
 
     /**
@@ -96,16 +112,14 @@ abstract class baseform extends \moodleform
      * Each item type can and should override this to add any custom elements to
      * the basic form that they want
      */
-    public function custom_definition()
-    {
+    public function custom_definition() {
     }
 
     /**
      * Used to determine if this is a standard item or a special item
      * @return bool
      */
-    final public function is_standard()
-    {
+    final public function is_standard() {
         return (bool) $this->standard;
     }
 
@@ -115,8 +129,7 @@ abstract class baseform extends \moodleform
      * This method adds the basic elements to the form including title and contents
      * and then calls custom_definition();
      */
-    final public function definition()
-    {
+    final public function definition() {
         global $CFG, $OUTPUT;
 
         $m35 = $CFG->version >= 2018051700;
@@ -124,9 +137,18 @@ abstract class baseform extends \moodleform
         $this->editoroptions = $this->_customdata['editoroptions'];
         $this->filemanageroptions = $this->_customdata['filemanageroptions'];
         $this->moduleinstance = $this->_customdata['moduleinstance'];
+        $this->context = $this->_customdata['context'] ?? null;
+        if (!$this->context && is_object($this->moduleinstance) && isset($this->moduleinstance->context)) {
+            $this->context = $this->moduleinstance->context;
+        }
+        if (!$this->context && !empty($this->moduleinstance->id)) {
+            $cm = get_coursemodule_from_instance('minilesson', $this->moduleinstance->id);
+            if ($cm) {
+                $this->context = \context_module::instance($cm->id);
+            }
+        }
 
-
-        $mform->addElement('header', 'typeheading', get_string('createaitem', constants::M_COMPONENT, get_string($this->type, constants::M_COMPONENT)));
+        $mform->addElement('header', 'typeheading', get_string('createaitem', constants::M_COMPONENT, utils::get_subitem_name($this->type)));
 
         $mform->addElement('hidden', 'id');
         $mform->setType('id', PARAM_INT);
@@ -141,12 +163,11 @@ abstract class baseform extends \moodleform
             $mform->addElement('hidden', 'itemorder');
             $mform->setType('itemorder', PARAM_INT);
 
-            $mform->addElement('text', 'name', get_string('itemtitle', constants::M_COMPONENT), array('size' => 70));
+            $mform->addElement('text', 'name', get_string('itemtitle', constants::M_COMPONENT), ['size' => 70]);
             $mform->setType('name', PARAM_TEXT);
             $mform->addRule('name', get_string('required'), 'required', null, 'client');
-            $typelabel = get_string($this->type, constants::M_COMPONENT);
+            $typelabel = utils::get_subitem_name($this->type);
             $mform->setDefault('name', get_string('newitem', constants::M_COMPONENT, $typelabel));
-
 
             if ($this->moduleinstance->richtextprompt == constants::M_PROMPT_RICHTEXT) {
                 $someid = \html_writer::random_id();
@@ -154,213 +175,21 @@ abstract class baseform extends \moodleform
                     'editor',
                     constants::TEXTQUESTION . '_editor',
                     get_string('itemcontents', constants::M_COMPONENT),
-                    array('id' => $someid, 'wrap' => 'virtual', 'style' => 'width: 100%;', 'rows' => '5'),
+                    ['id' => $someid, 'wrap' => 'virtual', 'style' => 'width: 100%;', 'rows' => '5'],
                     $this->editoroptions
                 );
-                $this->_form->setDefault(constants::TEXTQUESTION . '_editor', array('text' => '', 'format' => FORMAT_HTML));
+                $this->_form->setDefault(constants::TEXTQUESTION . '_editor', ['text' => '', 'format' => FORMAT_HTML]);
                 $mform->setType(constants::TEXTQUESTION, PARAM_RAW);
             } else {
-                //Question instructions
-                $mform->addElement('text', constants::TEXTINSTRUCTIONS, get_string('iteminstructions', constants::M_COMPONENT), array('size' => 70));
+                // Question instructions
+                $mform->addElement('text', constants::TEXTINSTRUCTIONS, get_string('iteminstructions', constants::M_COMPONENT), ['size' => 70]);
                 $mform->setType(constants::TEXTINSTRUCTIONS, PARAM_RAW);
 
-                //Question text
-                $mform->addElement('textarea', constants::TEXTQUESTION, get_string('itemcontents', constants::M_COMPONENT), array('wrap' => 'virtual', 'style' => 'width: 100%;'));
+                // Question text
+                $mform->addElement('textarea', constants::TEXTQUESTION, get_string('itemcontents', constants::M_COMPONENT), ['wrap' => 'virtual', 'style' => 'width: 100%;']);
                 $mform->setType(constants::TEXTQUESTION, PARAM_RAW);
-                //add layout
+                // add layout
                 $this->add_layoutoptions();
-                switch ($this->type) {
-                    case constants::TYPE_PAGE:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            ''
-                        );
-                        break;
-
-                    case constants::TYPE_LISTENREPEAT:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('lr_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-                    case constants::TYPE_DICTATIONCHAT:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('dc_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-                    case constants::TYPE_SPEECHCARDS:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('sc_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-                    case constants::TYPE_DICTATION:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('dictation_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    case constants::TYPE_MULTIAUDIO:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('multiaudio_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    case constants::TYPE_MULTICHOICE:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('multichoice_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    case constants::TYPE_SHORTANSWER:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('shortanswer_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    case constants::TYPE_SMARTFRAME:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('smartframe_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-                    // Listening gapfill.
-                    case constants::TYPE_LGAPFILL:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('lg_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-                    // Typing gapfill.
-                    case constants::TYPE_TGAPFILL:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('tg_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-                    // Speaking gapfill.
-                    case constants::TYPE_SGAPFILL:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('sg_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-                    // Passage gapfill.
-                    case constants::TYPE_PGAPFILL:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('pg_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-                    // Comprehension quiz.
-                    case constants::TYPE_COMPQUIZ:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('listeningquiz_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    // H5P.
-                    case constants::TYPE_H5P:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('h5p_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    // Space Game.
-                    case constants::TYPE_SPACEGAME:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('spacegame_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    // FreeWriting.
-                    case constants::TYPE_FREEWRITING:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('freewriting_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    // Free Speaking.
-                    case constants::TYPE_FREESPEAKING:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('freespeaking_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    // Fluency.
-                    case constants::TYPE_FLUENCY:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('fluency_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    // Passage Reading.
-                    case constants::TYPE_PASSAGEREADING:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('passagereading_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    // Conversation.
-                    case constants::TYPE_CONVERSATION:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('conversations_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    // AudioChat.
-                    case constants::TYPE_AUDIOCHAT:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('audiochat_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    // Word Shuffle.
-                    case constants::TYPE_WORDSHUFFLE:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('wordshuffle_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    // Scatter.
-                    case constants::TYPE_SCATTER:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('scatter_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    // Slides.
-                    case constants::TYPE_SLIDES:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('slides_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-
-                    // Slides.
-                    case constants::TYPE_FICTION:
-                        $mform->setDefault(
-                            constants::TEXTINSTRUCTIONS,
-                            get_string('fiction_instructions1', constants::M_COMPONENT)
-                        );
-                        break;
-                }
 
                 // Add the media prompts chooser and fields.
                 $mform->addElement('header', 'mediapromptsheading', get_string('mediaprompts', constants::M_COMPONENT));
@@ -376,47 +205,92 @@ abstract class baseform extends \moodleform
 
         $this->custom_definition();
 
+        $this->add_local_translations();
+
         // Add the action buttons.
         $mform->closeHeaderBefore('cancel');
         $this->add_action_buttons(get_string('cancel'), get_string('saveitem', constants::M_COMPONENT));
     }
 
-    protected function add_itemsettings_heading()
-    {
-        //add the heading
+    /**
+     * The local translations section: the item's stored translations, and a way to make them again.
+     * Only for item types with native language text, when the activity has local translations on.
+     * The table itself is filled in definition_after_data(), once the item id is known.
+     */
+    protected function add_local_translations() {
+        if (!localtranslations::is_enabled($this->moduleinstance) || !localtranslations::item_type_has_translatables($this->type)) {
+            return;
+        }
+        $mform = $this->_form;
+        $mform->addElement('header', 'localtranslationsheading', get_string('localtranslations', constants::M_COMPONENT));
+        $mform->setExpanded('localtranslationsheading', false);
+        $mform->addElement('static', 'localtranslationstable', '', get_string('localtranslations_norows', constants::M_COMPONENT));
+        $mform->addElement(
+            'advcheckbox',
+            'regeneratelocaltranslations',
+            get_string('regeneratelocaltranslations', constants::M_COMPONENT),
+            get_string('regeneratelocaltranslations_details', constants::M_COMPONENT)
+        );
+    }
+
+    /**
+     * Fill in the local translations table for the item being edited.
+     */
+    public function definition_after_data() {
+        global $DB, $OUTPUT;
+
+        parent::definition_after_data();
+        $mform = $this->_form;
+        if (!$mform->elementExists('localtranslationstable') || !$mform->elementExists('itemid')) {
+            return;
+        }
+        $itemid = (int) $mform->getElement('itemid')->getValue();
+        if (!$itemid) {
+            return;
+        }
+        $item = $DB->get_record(constants::M_QTABLE, ['id' => $itemid, 'minilesson' => $this->moduleinstance->id]);
+        if (!$item) {
+            return;
+        }
+        $mform->getElement('localtranslationstable')->setText($OUTPUT->render_from_template(
+            'mod_minilesson/localtranslations_table',
+            localtranslations::get_table_data($item, $this->moduleinstance)
+        ));
+    }
+
+    protected function add_itemsettings_heading() {
+        // add the heading
         $this->_form->addElement('header', 'itemsettingsheading', get_string('itemsettingsheadings', constants::M_COMPONENT));
         $this->_form->setExpanded('itemsettingsheading');
     }
 
-    final protected function add_static_text($name, $label = null, $text = '')
-    {
+    final protected function add_static_text($name, $label = null, $text = '') {
 
         $this->_form->addElement('static', $name, $label, $text);
     }
 
-    final protected function add_repeating_textboxes($name, $repeatno = 5)
-    {
+    final protected function add_repeating_textboxes($name, $repeatno = 5) {
         global $DB;
 
         $additionalfields = 1;
-        $repeatarray = array();
+        $repeatarray = [];
         $repeatarray[] = $this->_form->createElement('text', $name, get_string($name . 'no', constants::M_COMPONENT));
-        //$repeatarray[] = $this->_form->createElement('text', 'limit', get_string('limitno', constants::M_COMPONENT));
-        //$repeatarray[] = $this->_form->createElement('hidden', $name . 'id', 0);
-/*
+        // $repeatarray[] = $this->_form->createElement('text', 'limit', get_string('limitno', constants::M_COMPONENT));
+        // $repeatarray[] = $this->_form->createElement('hidden', $name . 'id', 0);
+        /*
         if ($this->_instance){
             $repeatno = $DB->count_records('choice_options', array('choiceid'=>$this->_instance));
             $repeatno += $additionalfields;
         }
-*/
+        */
 
-        $repeateloptions = array();
+        $repeateloptions = [];
         $repeateloptions[$name]['default'] = '';
-        //$repeateloptions[$name]['disabledif'] = array('limitanswers', 'eq', 0);
-        //$repeateloptions[$name]['rule'] = 'numeric';
+        // $repeateloptions[$name]['disabledif'] = array('limitanswers', 'eq', 0);
+        // $repeateloptions[$name]['rule'] = 'numeric';
         $repeateloptions[$name]['type'] = PARAM_TEXT;
 
-        $repeateloptions[$name]['helpbutton'] = array($name . '_help', constants::M_COMPONENT);
+        $repeateloptions[$name]['helpbutton'] = [$name . '_help', constants::M_COMPONENT];
         $this->_form->setType($name, PARAM_CLEANHTML);
 
         // $this->_form->setType($name .'id', PARAM_INT);
@@ -433,25 +307,21 @@ abstract class baseform extends \moodleform
         );
     }
 
-    final protected function add_showtextpromptoptions($name, $label, $default = constants::TEXTPROMPT_DOTS)
-    {
+    final protected function add_showtextpromptoptions($name, $label, $default = constants::TEXTPROMPT_DOTS) {
         $options = utils::fetch_options_textprompt();
         return $this->add_dropdown($name, $label, $options, $default);
     }
-    final protected function add_showignorepuncoptions($name, $label, $default = constants::TEXTPROMPT_DOTS)
-    {
+    final protected function add_showignorepuncoptions($name, $label, $default = constants::TEXTPROMPT_DOTS) {
         $options = utils::fetch_options_yesno();
         return $this->add_dropdown($name, $label, $options, $default);
     }
 
-    final protected function add_showlistorreadoptions($name, $label, $default = constants::LISTENORREAD_READ)
-    {
+    final protected function add_showlistorreadoptions($name, $label, $default = constants::LISTENORREAD_READ) {
         $options = utils::fetch_options_listenorread();
         return $this->add_dropdown($name, $label, $options, $default);
     }
 
-    final protected function add_dropdown($name, $label, $options, $default = false)
-    {
+    final protected function add_dropdown($name, $label, $options, $default = false) {
 
         $this->_form->addElement('select', $name, $label, $options);
         if ($default !== false) {
@@ -459,18 +329,19 @@ abstract class baseform extends \moodleform
         }
     }
 
-    protected function add_media_prompts()
-    {
+    protected function add_media_prompts() {
         global $CFG, $OUTPUT;
         $m35 = true;
 
-        //cut down on the code by using media item types array to pre-prepare fieldsets and media prompt selector
-        $mediaprompts = ['addmedia', 'addiframe', 'addttsaudio', 'addtextarea', 'addyoutubeclip', 'addttsdialog', 'addttspassage', 'addaudiostory', 'nativelangchooser'];
+        // cut down on the code by using media item types array to pre-prepare fieldsets and media prompt selector
+        $mediaprompts = ['addmedia', 'addiframe', 'addttsaudio', 'addtextarea', 'addreadingpassage', 'addyoutubeclip',
+            'addttsdialog', 'addttspassage', 'addaudiostory', 'nativelangchooser'];
         $keyfields = [
             'addmedia' => constants::MEDIAQUESTION,
             'addiframe' => constants::MEDIAIFRAME,
             'addttsaudio' => constants::TTSQUESTION,
             'addtextarea' => constants::QUESTIONTEXTAREA,
+            'addreadingpassage' => constants::READINGPASSAGE,
             'addyoutubeclip' => constants::YTVIDEOID,
             'addttsdialog' => constants::TTSDIALOG,
             'addttspassage' => constants::TTSPASSAGE,
@@ -481,9 +352,9 @@ abstract class baseform extends \moodleform
         $fieldsettops = [];
         $fieldsetbottom = "</fieldset>";
         foreach ($mediaprompts as $mediaprompt) {
-            //dropdown options for media prompt selector
+            // dropdown options for media prompt selector
             $fulloptions[$mediaprompt] = get_string($mediaprompt, constants::M_COMPONENT);
-            //fieldset
+            // fieldset
             $panelopts["mediatype"] = $mediaprompt;
             $panelopts["legend"] = get_string($mediaprompt, constants::M_COMPONENT);
             $panelopts["keyfield"] = $keyfields[$mediaprompt];
@@ -491,102 +362,170 @@ abstract class baseform extends \moodleform
             $fieldsettops[$mediaprompt] = $OUTPUT->render_from_template('mod_minilesson/mediapromptfieldset', $panelopts);
         }
 
-        //lets make life easy with short access to $this->_form
+        // lets make life easy with short access to $this->_form
         $mform = $this->_form;
 
-        //add media prompt selector
+        // add media prompt selector
         $useoptions = [0 => get_string('choosemediaprompt', constants::M_COMPONENT)] + $fulloptions;
         $mform->addElement('select', 'mediaprompts', get_string('mediaprompts', constants::M_COMPONENT), $useoptions);
 
-
-        //Question media upload
+        // Question media upload
         $mform->addElement('html', $fieldsettops['addmedia'], []);
         $this->add_media_upload(constants::MEDIAQUESTION, get_string('itemmedia', constants::M_COMPONENT));
         $mform->addElement('html', $fieldsetbottom, []);
 
-
-        //Question media iframe
+        // Question media iframe
         $mform->addElement('html', $fieldsettops['addiframe'], []);
-        $mform->addElement('text', constants::MEDIAIFRAME, get_string('itemiframe', constants::M_COMPONENT), array('size' => 100));
+        $mform->addElement('text', constants::MEDIAIFRAME, get_string('itemiframe', constants::M_COMPONENT), ['size' => 100]);
         $mform->setType(constants::MEDIAIFRAME, PARAM_RAW);
-        //close the fieldset
+        // close the fieldset
         $mform->addElement('html', $fieldsetbottom, []);
 
-
-        //Question text to speech
+        // Question text to speech
         $mform->addElement('html', $fieldsettops['addttsaudio'], []);
-        $mform->addElement('textarea', constants::TTSQUESTION, get_string('itemttsquestion', constants::M_COMPONENT), array('wrap' => 'virtual', 'style' => 'width: 100%;'));
+        $mform->addElement('textarea', constants::TTSQUESTION, get_string('itemttsquestion', constants::M_COMPONENT), ['wrap' => 'virtual', 'style' => 'width: 100%;']);
         $mform->setType(constants::TTSQUESTION, PARAM_RAW);
         $this->add_ttsaudioselect(constants::TTSQUESTIONVOICE, get_string('itemttsquestionvoice', constants::M_COMPONENT));
         $this->add_voiceoptions(constants::TTSQUESTIONOPTION, get_string('choosevoiceoption', constants::M_COMPONENT));
         $mform->addElement('advcheckbox', constants::TTSAUTOPLAY, get_string('autoplay', constants::M_COMPONENT), '');
         $mform->addElement('html', $fieldsetbottom, []);
 
-        //Question itemtextarea
+        // Question itemtextarea
         $mform->addElement('html', $fieldsettops['addtextarea'], []);
         $someid = \html_writer::random_id();
         $edoptions = constants::ITEMTEXTAREA_EDOPTIONS;
-        //a bug prevents hideif working, but putting it in a group works dandy
+        // a bug prevents hideif working, but putting it in a group works dandy
         $groupelements = [];
         $groupelements[] = &$mform->createElement(
             'editor',
             constants::QUESTIONTEXTAREA . '_editor',
             get_string('itemtextarea', constants::M_COMPONENT),
-            array('id' => $someid, 'wrap' => 'virtual', 'style' => 'width: 100%;', 'rows' => '5'),
+            ['id' => $someid, 'wrap' => 'virtual', 'style' => 'width: 100%;', 'rows' => '5'],
             $edoptions
         );
-        $this->_form->setDefault(constants::QUESTIONTEXTAREA . '_editor', array('text' => '', 'format' => FORMAT_HTML));
+        $this->_form->setDefault(constants::QUESTIONTEXTAREA . '_editor', ['text' => '', 'format' => FORMAT_HTML]);
         $mform->setType(constants::QUESTIONTEXTAREA, PARAM_RAW);
-        $mform->addGroup($groupelements, 'groupelements', get_string('itemtextarea', constants::M_COMPONENT), array(' '), false);
+        $mform->addGroup($groupelements, 'groupelements', get_string('itemtextarea', constants::M_COMPONENT), [' '], false);
+        // Change the text block into a reading passage, keeping its text (amd/src/mediaprompts.js does it).
+        $mform->addElement('html', \html_writer::div(
+            \html_writer::tag(
+                'button',
+                get_string('converttoreadingpassage', constants::M_COMPONENT),
+                ['type' => 'button', 'class' => 'btn btn-secondary btn-sm', 'data-action' => 'ml-converttoreadingpassage']
+            ),
+            'ml_mediaprompt_convert mb-2'
+        ));
         $mform->addElement('html', $fieldsetbottom, []);
 
-        //Question YouTube Clip
+        // Reading passage: the passage in a scrolling box the student can resize, with a glossary.
+        $mform->addElement('html', $fieldsettops['addreadingpassage'], []);
+        $passageelements = [];
+        $passageelements[] = &$mform->createElement(
+            'editor',
+            constants::READINGPASSAGE . '_editor',
+            get_string('readingpassage', constants::M_COMPONENT),
+            ['id' => \html_writer::random_id(), 'wrap' => 'virtual', 'style' => 'width: 100%;', 'rows' => '8'],
+            $edoptions
+        );
+        $mform->setDefault(constants::READINGPASSAGE . '_editor', ['text' => '', 'format' => FORMAT_HTML]);
+        $mform->setType(constants::READINGPASSAGE, PARAM_RAW);
+        $mform->addGroup(
+            $passageelements,
+            'readingpassagegroup',
+            get_string('readingpassage', constants::M_COMPONENT),
+            [' '],
+            false
+        );
+        $mform->addElement(
+            'textarea',
+            constants::READINGPASSAGEGLOSSARY,
+            get_string('readingpassageglossary', constants::M_COMPONENT),
+            ['wrap' => 'off', 'rows' => '5', 'style' => 'width: 100%;', 'dir' => 'auto',
+                'placeholder' => get_string('readingpassageglossary_placeholder', constants::M_COMPONENT)]
+        );
+        $mform->setType(constants::READINGPASSAGEGLOSSARY, PARAM_RAW);
+        $mform->addHelpButton(constants::READINGPASSAGEGLOSSARY, 'readingpassageglossary', constants::M_COMPONENT);
+        $mform->addElement(
+            'text',
+            constants::READINGPASSAGEHEIGHT,
+            get_string('readingpassageheight', constants::M_COMPONENT),
+            ['size' => 5]
+        );
+        $mform->setType(constants::READINGPASSAGEHEIGHT, PARAM_INT);
+        $mform->setDefault(constants::READINGPASSAGEHEIGHT, constants::READINGPASSAGE_DEFAULTHEIGHT);
+        $mform->addHelpButton(constants::READINGPASSAGEHEIGHT, 'readingpassageheight', constants::M_COMPONENT);
+        $mform->addElement(
+            'advcheckbox',
+            constants::READINGPASSAGEPARANUMBERS,
+            get_string('readingpassageparanumbers', constants::M_COMPONENT),
+            get_string('readingpassageparanumbers_desc', constants::M_COMPONENT)
+        );
+        $mform->setDefault(constants::READINGPASSAGEPARANUMBERS, 0);
+        $mform->addElement(
+            'advcheckbox',
+            constants::READINGPASSAGEMARKALL,
+            get_string('readingpassagemarkall', constants::M_COMPONENT),
+            get_string('readingpassagemarkall_desc', constants::M_COMPONENT)
+        );
+        $mform->setDefault(constants::READINGPASSAGEMARKALL, 1);
+        $mform->addElement('html', $fieldsetbottom, []);
+
+        // Question YouTube Clip
         $mform->addElement('html', $fieldsettops['addyoutubeclip'], []);
-        $ytarray = array();
-        $ytarray[] =& $mform->createElement('text', constants::YTVIDEOID, get_string('itemytid', constants::M_COMPONENT), array('size' => 15, 'placeholder' => "Video ID"));
-        $ytarray[] =& $mform->createElement('text', constants::YTVIDEOSTART, get_string('itemytstart', constants::M_COMPONENT), array('size' => 3, 'placeholder' => "Start"));
+        $ytarray = [];
+        $ytarray[] =& $mform->createElement('text', constants::YTVIDEOID, get_string('itemytid', constants::M_COMPONENT), ['size' => 15, 'placeholder' => "Video ID"]);
+        $ytarray[] =& $mform->createElement('text', constants::YTVIDEOSTART, get_string('itemytstart', constants::M_COMPONENT), ['size' => 3, 'placeholder' => "Start"]);
         $ytarray[] =& $mform->createElement('html', 's - ');
-        $ytarray[] =& $mform->createElement('text', constants::YTVIDEOEND, get_string('itemytend', constants::M_COMPONENT), array('size' => 3, 'placeholder' => "End"));
+        $ytarray[] =& $mform->createElement('text', constants::YTVIDEOEND, get_string('itemytend', constants::M_COMPONENT), ['size' => 3, 'placeholder' => "End"]);
         $ytarray[] =& $mform->createElement('html', 's');
 
-        $mform->addGroup($ytarray, 'ytarray', get_string('ytclipdetails', constants::M_COMPONENT), array(' '), false);
+        $mform->addGroup($ytarray, 'ytarray', get_string('ytclipdetails', constants::M_COMPONENT), [' '], false);
         $mform->setType(constants::YTVIDEOID, PARAM_RAW);
         $mform->setType(constants::YTVIDEOSTART, PARAM_INT);
         $mform->setType(constants::YTVIDEOEND, PARAM_INT);
         $mform->addElement('html', $fieldsetbottom, []);
 
-        //Question TTS Dialog
+        // Question TTS Dialog
         $mform->addElement('html', $fieldsettops['addttsdialog'], []);
-        $ttsdialog_instructions_array = array();
-        $ttsdialog_instructions_array[] =& $mform->createElement('static', 'ttsdialog_instructions', null, get_string('ttsdialoginstructions', constants::M_COMPONENT));
-        $mform->addGroup($ttsdialog_instructions_array, 'ttsdialog_grp', '', array(' '), false);
-        //Moodle cant hide static text elements with hideif (why?) , so we wrap it in a group
-        //$this->add_static_text('ttsdialog_instructions',null,get_string('ttsdialoginstructions', constants::M_COMPONENT));
+        $ttsdialoginstructionsarray = [];
+        $ttsdialoginstructionsarray[] =& $mform->createElement('static', 'ttsdialog_instructions', null, get_string('ttsdialoginstructions', constants::M_COMPONENT));
+        $mform->addGroup($ttsdialoginstructionsarray, 'ttsdialog_grp', '', [' '], false);
+        // Moodle cant hide static text elements with hideif (why?) , so we wrap it in a group
+        // $this->add_static_text('ttsdialog_instructions',null,get_string('ttsdialoginstructions', constants::M_COMPONENT));
 
         $this->add_ttsaudioselect(constants::TTSDIALOGVOICEA, get_string('ttsdialogvoicea', constants::M_COMPONENT));
+        $mform->addElement('text', constants::TTSDIALOGLABELA, get_string('ttsdialoglabela', constants::M_COMPONENT),
+            ['placeholder' => get_string('speakera', constants::M_COMPONENT)]);
+        $mform->setType(constants::TTSDIALOGLABELA, PARAM_TEXT);
         $this->add_ttsaudioselect(constants::TTSDIALOGVOICEB, get_string('ttsdialogvoiceb', constants::M_COMPONENT));
+        $mform->addElement('text', constants::TTSDIALOGLABELB, get_string('ttsdialoglabelb', constants::M_COMPONENT),
+            ['placeholder' => get_string('speakerb', constants::M_COMPONENT)]);
+        $mform->setType(constants::TTSDIALOGLABELB, PARAM_TEXT);
         $this->add_ttsaudioselect(constants::TTSDIALOGVOICEC, get_string('ttsdialogvoicec', constants::M_COMPONENT));
-        $mform->addElement('textarea', constants::TTSDIALOG, get_string('ttsdialog', constants::M_COMPONENT), array('wrap' => 'virtual', 'style' => 'width: 100%;', 'placeholder' => 'A) Hello&#10;B) Goodbye'));
+        $mform->addElement('text', constants::TTSDIALOGLABELC, get_string('ttsdialoglabelc', constants::M_COMPONENT),
+            ['placeholder' => get_string('speakerc', constants::M_COMPONENT)]);
+        $mform->setType(constants::TTSDIALOGLABELC, PARAM_TEXT);
+        $mform->addElement('textarea', constants::TTSDIALOG, get_string('ttsdialog', constants::M_COMPONENT), ['wrap' => 'virtual', 'style' => 'width: 100%;', 'placeholder' => 'A) Hello&#10;B) Goodbye']);
         $mform->setType(constants::TTSDIALOG, PARAM_RAW);
         $mform->addElement('advcheckbox', constants::TTSDIALOGVISIBLE, get_string('ttsdialogvisible', constants::M_COMPONENT), get_string('ttsdialogvisible_desc', constants::M_COMPONENT));
         $mform->setDefault(constants::TTSDIALOGVISIBLE, 1);
         $mform->addElement('html', $fieldsetbottom, []);
 
-        //Question TTS Passage
+        // Question TTS Passage
         $mform->addElement('html', $fieldsettops['addttspassage'], []);
-        $ttspassage_instructions_array = array();
-        $ttspassage_instructions_array[] =& $mform->createElement('static', 'ttspassage_instructions', null, get_string('ttspassageinstructions', constants::M_COMPONENT));
-        $mform->addGroup($ttspassage_instructions_array, 'ttspassage_grp', '', array(' '), false);
-        //Moodle cant hide static text elements with hideif (why?) , so we wrap it in a group
-        //$this->add_static_text('ttspassage_instructions',null,get_string('ttspassageinstructions', constants::M_COMPONENT));
+        $ttspassageinstructionsarray = [];
+        $ttspassageinstructionsarray[] =& $mform->createElement('static', 'ttspassage_instructions', null, get_string('ttspassageinstructions', constants::M_COMPONENT));
+        $mform->addGroup($ttspassageinstructionsarray, 'ttspassage_grp', '', [' '], false);
+        // Moodle cant hide static text elements with hideif (why?) , so we wrap it in a group
+        // $this->add_static_text('ttspassage_instructions',null,get_string('ttspassageinstructions', constants::M_COMPONENT));
 
         $this->add_ttsaudioselect(constants::TTSPASSAGEVOICE, get_string('ttspassagevoice', constants::M_COMPONENT));
         $this->add_voiceoptions(constants::TTSPASSAGESPEED, get_string('ttspassagespeed', constants::M_COMPONENT));
-        $mform->addElement('textarea', constants::TTSPASSAGE, get_string('ttspassage', constants::M_COMPONENT), array('wrap' => 'virtual', 'style' => 'width: 100%;', 'placeholder' => ''));
+        $mform->addElement('textarea', constants::TTSPASSAGE, get_string('ttspassage', constants::M_COMPONENT), ['wrap' => 'virtual', 'style' => 'width: 100%;', 'placeholder' => '']);
         $mform->setType(constants::TTSPASSAGE, PARAM_RAW);
         $mform->addElement('html', $fieldsetbottom, []);
 
-        //Question Audio Story
+        // Question Audio Story
         $mform->addElement('html', $fieldsettops['addaudiostory'], []);
         $mform->addElement('static', 'audiostory_instructions', null, '');
         sentenceprompt::register();
@@ -595,7 +534,7 @@ abstract class baseform extends \moodleform
             sentenceprompt::ELNAME,
             constants::AUDIOSTORYMETA,
             get_string('audiostorytimes', constants::M_COMPONENT),
-            array('rows' => '4', 'columns' => '140', 'style' => 'width: 600px')
+            ['rows' => '4', 'columns' => '140', 'style' => 'width: 600px']
         );
         $mform->setType(constants::AUDIOSTORYMETA, PARAM_TEXT);
         $mform->setDefault(constants::AUDIOSTORYMETA, '00:00:00');
@@ -615,15 +554,14 @@ abstract class baseform extends \moodleform
      * @param string $customkeysfield The name of the custom keys field
      * @return void
      */
-    final protected function add_virtualkeyboard($enablefield, $customkeysfield)
-    {
+    final protected function add_virtualkeyboard($enablefield, $customkeysfield) {
         $mform = $this->_form;
-        //Virtual Keyboard
+        // Virtual Keyboard
         $langoptions = utils::get_lang_options();
         $currentlang = $langoptions[$this->moduleinstance->ttslanguage];
         $vkeyboardoptions = [
             0 => get_string('no'),
-            1 => $currentlang
+            1 => $currentlang,
         ];
         if (utils::has_compact_layout($this->moduleinstance->ttslanguage)) {
             $vkeyboardoptions[2] = $currentlang . ' (' . get_string('compact', constants::M_COMPONENT) . ')';
@@ -638,8 +576,7 @@ abstract class baseform extends \moodleform
         $mform->hideIf($customkeysfield, $enablefield, 'neq', 3);
     }
 
-    final protected function add_media_upload($name, $label, $required = false, $accept = '', $maxfiles = 0)
-    {
+    final protected function add_media_upload($name, $label, $required = false, $accept = '', $maxfiles = 0) {
         global $CFG;
 
         // If accept is set, add it to the filemanager options
@@ -660,8 +597,7 @@ abstract class baseform extends \moodleform
         );
     }
 
-    final protected function add_media_prompt_upload($label = null, $required = false)
-    {
+    final protected function add_media_prompt_upload($label = null, $required = false) {
         $accept = '';
         return $this->add_media_upload(constants::AUDIOPROMPT, $label, $required, $accept);
     }
@@ -674,14 +610,13 @@ abstract class baseform extends \moodleform
      * @param bool $required
      * @return void
      */
-    final protected function add_editorarearesponse($count, $label = null, $required = false)
-    {
+    final protected function add_editorarearesponse($count, $label = null, $required = false) {
         if ($label === null) {
             $label = get_string('response', constants::M_COMPONENT);
         }
-        //edoptions = array('noclean'=>true)
-        $this->_form->addElement('editor', constants::TEXTANSWER . $count . '_editor', $label, array('rows' => '4', 'columns' => '80'), $this->editoroptions);
-        $this->_form->setDefault(constants::TEXTANSWER . $count . '_editor', array('text' => '', 'format' => FORMAT_MOODLE));
+        // edoptions = array('noclean'=>true)
+        $this->_form->addElement('editor', constants::TEXTANSWER . $count . '_editor', $label, ['rows' => '4', 'columns' => '80'], $this->editoroptions);
+        $this->_form->setDefault(constants::TEXTANSWER . $count . '_editor', ['text' => '', 'format' => FORMAT_MOODLE]);
         if ($required) {
             $this->_form->addRule(constants::TEXTANSWER . $count . '_editor', get_string('required'), 'required', null, 'client');
         }
@@ -695,17 +630,16 @@ abstract class baseform extends \moodleform
      * @param bool $required
      * @return void
      */
-    final protected function add_textarearesponse($name_or_count, $label = null, $required = false, $fixedwidthfont = false)
-    {
+    final protected function add_textarearesponse($nameorcount, $label = null, $required = false, $fixedwidthfont = false) {
         if ($label === null) {
             $label = get_string('response', constants::M_COMPONENT);
         }
 
         // Set the form element name
-        if (is_number($name_or_count) || empty($name_or_count)) {
-            $element = constants::TEXTANSWER . $name_or_count;
+        if (is_number($nameorcount) || empty($nameorcount)) {
+            $element = constants::TEXTANSWER . $nameorcount;
         } else {
-            $element = $name_or_count;
+            $element = $nameorcount;
         }
 
         $attributes = ['rows' => '4', 'columns' => '140', 'style' => 'width: 600px;'];
@@ -721,37 +655,35 @@ abstract class baseform extends \moodleform
         }
     }
 
-    final protected function add_sentenceprompt($name_or_count, $label = null, $required = false)
-    {
+    final protected function add_sentenceprompt($nameorcount, $label = null, $required = false) {
         if ($label === null) {
             $label = get_string('response', constants::M_COMPONENT);
         }
 
         // Set the form element name
-        if (is_number($name_or_count) || empty($name_or_count)) {
-            $element = constants::TEXTANSWER . $name_or_count;
+        if (is_number($nameorcount) || empty($nameorcount)) {
+            $element = constants::TEXTANSWER . $nameorcount;
         } else {
-            $element = $name_or_count;
+            $element = $nameorcount;
         }
 
         sentenceprompt::register();
-        $this->_form->addElement(sentenceprompt::ELNAME, $element, $label, array('rows' => '4', 'columns' => '140', 'style' => 'width: 600px'));
+        $this->_form->addElement(sentenceprompt::ELNAME, $element, $label, ['rows' => '4', 'columns' => '140', 'style' => 'width: 600px']);
         if ($required) {
             $this->_form->addRule($element, get_string('required'), 'required', null, 'client');
         }
     }
 
-    final protected function add_sentenceimage($name_or_count, $label = null, $required = false)
-    {
+    final protected function add_sentenceimage($nameorcount, $label = null, $required = false) {
         if ($label === null) {
             $label = get_string('sentenceimage', constants::M_COMPONENT);
         }
 
         // Set the form element name
-        if (is_number($name_or_count) || empty($name_or_count)) {
-            $element = constants::FILEANSWER . $name_or_count;
+        if (is_number($nameorcount) || empty($nameorcount)) {
+            $element = constants::FILEANSWER . $nameorcount;
         } else {
-            $element = $name_or_count;
+            $element = $nameorcount;
         }
 
         $filemanageroptions = $this->filemanageroptions;
@@ -764,17 +696,16 @@ abstract class baseform extends \moodleform
         }
     }
 
-    final protected function add_sentenceaudio($name_or_count, $label = null, $required = false, $maxfiles = -1)
-    {
+    final protected function add_sentenceaudio($nameorcount, $label = null, $required = false, $maxfiles = -1) {
         if ($label === null) {
             $label = get_string('sentenceaudio', constants::M_COMPONENT);
         }
 
         // Set the form element name
-        if (is_number($name_or_count) || empty($name_or_count)) {
-            $element = constants::FILEANSWER . $name_or_count;
+        if (is_number($nameorcount) || empty($nameorcount)) {
+            $element = constants::FILEANSWER . $nameorcount;
         } else {
-            $element = $name_or_count;
+            $element = $nameorcount;
         }
 
         $filemanageroptions = $this->filemanageroptions;
@@ -795,28 +726,26 @@ abstract class baseform extends \moodleform
      * @param bool $required
      * @return void
      */
-    final protected function add_textboxresponse($name_or_count, $label = null, $required = false)
-    {
+    final protected function add_textboxresponse($nameorcount, $label = null, $required = false) {
         if ($label === null) {
             $label = get_string('response', constants::M_COMPONENT);
         }
 
         // Set the form element name
-        if (is_number($name_or_count) || empty($name_or_count)) {
-            $element = constants::TEXTANSWER . $name_or_count;
+        if (is_number($nameorcount) || empty($nameorcount)) {
+            $element = constants::TEXTANSWER . $nameorcount;
         } else {
-            $element = $name_or_count;
+            $element = $nameorcount;
         }
 
-        $this->_form->addElement('text', $element, $label, array('size' => '60'));
+        $this->_form->addElement('text', $element, $label, ['size' => '60']);
         $this->_form->setType($element, PARAM_TEXT);
         if ($required) {
             $this->_form->addRule($element, get_string('required'), 'required', null, 'client');
         }
     }
 
-    final protected function add_imageresponse_upload($name_or_count, $label = null, $required = false, $hideif_field = false, $hideif_values = [])
-    {
+    final protected function add_imageresponse_upload($nameorcount, $label = null, $required = false, $hideiffield = false, $hideifvalues = []) {
         global $CFG;
 
         if ($label === null) {
@@ -824,25 +753,25 @@ abstract class baseform extends \moodleform
         }
 
         // Set the form element name
-        if (is_number($name_or_count) || empty($name_or_count)) {
-            $element = constants::FILEANSWER . $name_or_count;
+        if (is_number($nameorcount) || empty($nameorcount)) {
+            $element = constants::FILEANSWER . $nameorcount;
         } else {
-            $element = $name_or_count;
+            $element = $nameorcount;
         }
 
         $accept = 'image';
         $this->add_media_upload($element, $label, $required, $accept);
 
-        if ($hideif_field !== false && !empty($hideif_values)) {
+        if ($hideiffield !== false && !empty($hideifvalues)) {
             $m35 = $CFG->version >= 2018051700;
-            if (!is_array($hideif_values)) {
-                $hideif_values = [$hideif_values];
+            if (!is_array($hideifvalues)) {
+                $hideifvalues = [$hideifvalues];
             }
-            foreach ($hideif_values as $hideif_value) {
+            foreach ($hideifvalues as $hideifvalue) {
                 if ($m35) {
-                    $this->_form->hideIf($element, $hideif_field, 'eq', $hideif_value);
+                    $this->_form->hideIf($element, $hideiffield, 'eq', $hideifvalue);
                 } else {
-                    $this->_form->disabledIf($element, $hideif_field, 'eq', $hideif_value);
+                    $this->_form->disabledIf($element, $hideiffield, 'eq', $hideifvalue);
                 }
             }
         }
@@ -856,20 +785,19 @@ abstract class baseform extends \moodleform
      * @param bool $required
      * @return void
      */
-    final protected function add_numericboxresponse($name_or_count, $label = null, $required = false)
-    {
+    final protected function add_numericboxresponse($nameorcount, $label = null, $required = false) {
         if ($label === null) {
             $label = get_string('response', constants::M_COMPONENT);
         }
 
         // Set the form element name
-        if (is_number($name_or_count) || empty($name_or_count)) {
-            $element = constants::CUSTOMINT . $name_or_count;
+        if (is_number($nameorcount) || empty($nameorcount)) {
+            $element = constants::CUSTOMINT . $nameorcount;
         } else {
-            $element = $name_or_count;
+            $element = $nameorcount;
         }
 
-        $this->_form->addElement('text', $element, $label, array('size' => '8'));
+        $this->_form->addElement('text', $element, $label, ['size' => '8']);
         $this->_form->setType($element, PARAM_INT);
         $this->_form->setDefault($element, 0);
         $this->_form->addRule($element, get_string('numberonly', constants::M_COMPONENT), 'numeric', null, 'client');
@@ -884,12 +812,11 @@ abstract class baseform extends \moodleform
      * @param string $label, null means default
      * @return void
      */
-    final protected function add_correctanswer($label = null)
-    {
+    final protected function add_correctanswer($label = null) {
         if ($label === null) {
             $label = get_string('correctanswer', constants::M_COMPONENT);
         }
-        $options = array();
+        $options = [];
         $options['1'] = 1;
         $options['2'] = 2;
         $options['3'] = 3;
@@ -905,13 +832,12 @@ abstract class baseform extends \moodleform
      * @param string $label, null means default
      * @return void
      */
-    final protected function add_layoutoptions()
-    {
+    final protected function add_layoutoptions() {
         $layoutoptions = [
             constants::LAYOUT_AUTO => get_string('layoutauto', constants::M_COMPONENT),
             constants::LAYOUT_HORIZONTAL => get_string('layouthorizontal', constants::M_COMPONENT),
             constants::LAYOUT_VERTICAL => get_string('layoutvertical', constants::M_COMPONENT),
-            constants::LAYOUT_MAGAZINE => get_string('layoutmagazine', constants::M_COMPONENT)
+            constants::LAYOUT_MAGAZINE => get_string('layoutmagazine', constants::M_COMPONENT),
         ];
         $name = constants::LAYOUT;
         $layout = get_config(constants::M_COMPONENT, $name);
@@ -925,8 +851,7 @@ abstract class baseform extends \moodleform
      * @param string $label, null means default
      * @return void
      */
-    final protected function add_zoomandpanoptions()
-    {
+    final protected function add_zoomandpanoptions() {
         $options = [
             constants::ZOOMANDPAN_NONE => get_string('zoomandpannone', constants::M_COMPONENT),
             constants::ZOOMANDPAN_LITE => get_string('zoomandpanlite', constants::M_COMPONENT),
@@ -948,24 +873,23 @@ abstract class baseform extends \moodleform
      * @param string $label, null means default
      * @return void
      */
-    final protected function add_voiceselect($name, $label = null, $hideif_field = false, $hideif_values = [])
-    {
+    final protected function add_voiceselect($name, $label = null, $hideiffield = false, $hideifvalues = []) {
         global $CFG;
         $showall = true;
         $allvoiceoptions = utils::get_tts_voices($this->moduleinstance->ttslanguage, $showall, $this->moduleinstance->region);
         $somevoiceoptions = utils::get_tts_voices($this->moduleinstance->ttslanguage, !$showall, $this->moduleinstance->region);
         $defaultvoice = array_pop($somevoiceoptions);
         $this->add_dropdown($name, $label, $allvoiceoptions, $defaultvoice);
-        if ($hideif_field !== false && !empty($hideif_values)) {
+        if ($hideiffield !== false && !empty($hideifvalues)) {
             $m35 = $CFG->version >= 2018051700;
-            if (!is_array($hideif_values)) {
-                $hideif_values = [$hideif_values];
+            if (!is_array($hideifvalues)) {
+                $hideifvalues = [$hideifvalues];
             }
-            foreach ($hideif_values as $hideif_value) {
+            foreach ($hideifvalues as $hideifvalue) {
                 if ($m35) {
-                    $this->_form->hideIf($name, $hideif_field, 'eq', $hideif_value);
+                    $this->_form->hideIf($name, $hideiffield, 'eq', $hideifvalue);
                 } else {
-                    $this->_form->disabledIf($name, $hideif_field, 'eq', $hideif_value);
+                    $this->_form->disabledIf($name, $hideiffield, 'eq', $hideifvalue);
                 }
             }
         }
@@ -977,8 +901,7 @@ abstract class baseform extends \moodleform
      * @param string $label, null means default
      * @return void
      */
-    final protected function add_ttsaudioselect($name, $label = null, $hideif_field = false, $hideif_values = [])
-    {
+    final protected function add_ttsaudioselect($name, $label = null, $hideiffield = false, $hideifvalues = []) {
         global $CFG;
 
         ttsaudio::register();
@@ -987,16 +910,16 @@ abstract class baseform extends \moodleform
             'langcode' => $this->moduleinstance->ttslanguage,
         ]);
 
-        if ($hideif_field !== false && !empty($hideif_values)) {
+        if ($hideiffield !== false && !empty($hideifvalues)) {
             $m35 = $CFG->version >= 2018051700;
-            if (!is_array($hideif_values)) {
-                $hideif_values = [$hideif_values];
+            if (!is_array($hideifvalues)) {
+                $hideifvalues = [$hideifvalues];
             }
-            foreach ($hideif_values as $hideif_value) {
+            foreach ($hideifvalues as $hideifvalue) {
                 if ($m35) {
-                    $this->_form->hideIf($name, $hideif_field, 'eq', $hideif_value);
+                    $this->_form->hideIf($name, $hideiffield, 'eq', $hideifvalue);
                 } else {
-                    $this->_form->disabledIf($name, $hideif_field, 'eq', $hideif_value);
+                    $this->_form->disabledIf($name, $hideiffield, 'eq', $hideifvalue);
                 }
             }
         }
@@ -1008,29 +931,27 @@ abstract class baseform extends \moodleform
      * @param string $label, null means default
      * @return void
      */
-    final protected function add_voiceoptions($name, $label = null, $hideif_field = false, $hideif_values = [], $no_ssml = false, $nottsoption = false)
-    {
+    final protected function add_voiceoptions($name, $label = null, $hideiffield = false, $hideifvalues = [], $nossml = false, $nottsoption = false) {
         global $CFG;
-        $voiceoptions = utils::get_tts_options($no_ssml, $nottsoption);
+        $voiceoptions = utils::get_tts_options($nossml, $nottsoption);
         $this->add_dropdown($name, $label, $voiceoptions);
         $m35 = $CFG->version >= 2018051700;
-        if ($hideif_field !== false && !empty($hideif_values)) {
+        if ($hideiffield !== false && !empty($hideifvalues)) {
             $m35 = $CFG->version >= 2018051700;
-            if (!is_array($hideif_values)) {
-                $hideif_values = [$hideif_values];
+            if (!is_array($hideifvalues)) {
+                $hideifvalues = [$hideifvalues];
             }
-            foreach ($hideif_values as $hideif_value) {
+            foreach ($hideifvalues as $hideifvalue) {
                 if ($m35) {
-                    $this->_form->hideIf($name, $hideif_field, 'eq', $hideif_value);
+                    $this->_form->hideIf($name, $hideiffield, 'eq', $hideifvalue);
                 } else {
-                    $this->_form->disabledIf($name, $hideif_field, 'eq', $hideif_value);
+                    $this->_form->disabledIf($name, $hideiffield, 'eq', $hideifvalue);
                 }
             }
         }
     }
 
-    final protected function add_relevanceoptions($name, $label, $default = false)
-    {
+    final protected function add_relevanceoptions($name, $label, $default = false) {
         global $CFG;
         $relevanceoptions = utils::get_relevance_options();
         $this->add_dropdown($name, $label, $relevanceoptions, $default);
@@ -1042,8 +963,7 @@ abstract class baseform extends \moodleform
      * @param string $label, null means default
      * @return void
      */
-    final protected function add_confirmchoice($name, $label = null)
-    {
+    final protected function add_confirmchoice($name, $label = null) {
         global $CFG;
         if (empty($label)) {
             $label = get_string('confirmchoice_formlabel', constants::M_COMPONENT);
@@ -1058,10 +978,40 @@ abstract class baseform extends \moodleform
      * @param string $label, null means default
      * @return void
      */
-    final protected function add_languageselect($name, $label = null, $default = false)
-    {
+    final protected function add_languageselect($name, $label = null, $default = false) {
         $langoptions = utils::get_lang_options();
         $this->add_dropdown($name, $label, $langoptions, $default);
+    }
+
+    /**
+     * Convenience function: Adds the dropdown for the language the AI writes its feedback in.
+     *
+     * The feedback is read by the student in their first language and is never spoken, so the
+     * options come from the native language list, which also carries the languages we have no
+     * voice for. Do not use the taught-language list here.
+     *
+     * @param string $name the form element name, as the item type stores it
+     * @return void
+     */
+    final protected function add_feedbacklanguageselect($name) {
+        // An item may be exported from one lesson and imported into another, so offer the two
+        // generic options that follow whatever the lesson it lands in is set to.
+        $langoptions = [
+            constants::AIGRADE_FEEDBACK_TARGET_LANGUAGE => get_string('defaulttargetlanguage', constants::M_COMPONENT),
+            constants::AIGRADE_FEEDBACK_NATIVE_LANGUAGE => get_string('defaultnativelanguage', constants::M_COMPONENT),
+        ] + utils::get_nativelang_options();
+
+        $default = $this->moduleinstance->nativelang
+            ? constants::AIGRADE_FEEDBACK_NATIVE_LANGUAGE
+            : $this->moduleinstance->ttslanguage;
+
+        $this->add_dropdown(
+            $name,
+            get_string('aigrade_feedback_language', constants::M_COMPONENT),
+            $langoptions,
+            $default
+        );
+        $this->_form->addHelpButton($name, 'aigrade_feedback_language', constants::M_COMPONENT);
     }
 
     /**
@@ -1072,8 +1022,7 @@ abstract class baseform extends \moodleform
      *
      * @return bool
      */
-    public function construction_override($itemid, $minilesson)
-    {
+    public function construction_override($itemid, $minilesson) {
         return true;
     }
 
@@ -1085,8 +1034,7 @@ abstract class baseform extends \moodleform
      * @param bool|int $default
      * @return void
      */
-    final protected function add_timelimit($name, $label, $default = false)
-    {
+    final protected function add_timelimit($name, $label, $default = false) {
         $this->_form->addElement('duration', $name, $label, ['optional' => true, 'defaultunit' => 1]);
         if ($default !== false) {
             $this->_form->setDefault($name, $default);
@@ -1101,8 +1049,7 @@ abstract class baseform extends \moodleform
      * @param bool|int $default
      * @return void
      */
-    final protected function add_checkbox($name, $label, $detailslabel = null, $default = 0)
-    {
+    final protected function add_checkbox($name, $label, $detailslabel = null, $default = 0) {
         $this->_form->addElement(
             'advcheckbox',
             $name,
@@ -1124,8 +1071,7 @@ abstract class baseform extends \moodleform
      * @param bool|int $default
      * @return void
      */
-    final protected function add_allowretry($name, $detailslabel = null, $default = 0)
-    {
+    final protected function add_allowretry($name, $detailslabel = null, $default = 0) {
         $this->_form->addElement(
             'advcheckbox',
             $name,
@@ -1147,8 +1093,7 @@ abstract class baseform extends \moodleform
      * @param bool|int $default
      * @return void
      */
-    final protected function add_nopasting($name, $detailslabel = null, $default = 1)
-    {
+    final protected function add_nopasting($name, $detailslabel = null, $default = 1) {
         $this->_form->addElement(
             'advcheckbox',
             $name,
@@ -1170,8 +1115,7 @@ abstract class baseform extends \moodleform
      * @param bool|int $default
      * @return void
      */
-    final protected function add_hidestartpage($name, $detailslabel = null, $default = 0)
-    {
+    final protected function add_hidestartpage($name, $detailslabel = null, $default = 0) {
         $this->_form->addElement(
             'advcheckbox',
             $name,
@@ -1186,8 +1130,7 @@ abstract class baseform extends \moodleform
     }
 
 
-    final protected function add_aliencount($name, $label, $default)
-    {
+    final protected function add_aliencount($name, $label, $default) {
         $alienoptions = [
             2 => 2,
             3 => 3,
@@ -1198,5 +1141,20 @@ abstract class baseform extends \moodleform
             8 => 8,
         ];
         $this->add_dropdown($name, $label, $alienoptions, $default);
+    }
+
+    final public static function get_itemname($subpluginname = constants::SUBPLUGINTYPES['item']) {
+        return ltrim(str_replace($subpluginname, '', static::get_component()), '_');
+    }
+
+    final public static function get_component() {
+        return utils::get_component(static::class);
+    }
+
+    public function __get($name) {
+        if ($name == 'type') {
+            return static::get_itemname();
+        }
+        throw new \Exception('Not implemented');
     }
 }

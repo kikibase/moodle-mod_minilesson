@@ -8,6 +8,7 @@
 @use 'base/reset';
 @use 'base/typography';
 @use 'base/shakerotate';
+@use 'base/animations';
 @use 'base/utility';
 
 // Layout
@@ -22,6 +23,7 @@
 @use 'components/common/progress';
 @use 'components/common/resultsbox';
 @use 'components/common/questioncontent';
+@use 'components/common/readingpassage';
 @use 'components/common/texttotalkrecorder';
 @use 'components/common/speedyplayer';
 @use 'components/common/lessonitem';
@@ -31,6 +33,7 @@
 @use 'components/common/quizflow';
 @use 'components/common/listitemresults';
 @use 'components/common/ttsdialog';
+@use 'components/common/translatetext';
 @use 'components/common/ttsaudio';
 @use 'components/common/sentenceprompt';
 @use 'components/common/hiddenplayer';
@@ -38,6 +41,10 @@
 @use 'components/common/questioncontainer';
 @use 'components/common/itemcontainer';
 @use 'components/common/noitem';
+@use 'components/common/aihelper';
+@use 'components/common/cpage';
+@use 'components/common/langchooser';
+@use 'components/common/pendingdots';
 
 // Components - Items (activity types)
 @use 'components/items/audiochat';
@@ -55,11 +62,14 @@
 @use 'components/items/spacegame';
 @use 'components/common/audiostory';
 @use 'components/items/multichoice';
+@use 'components/items/multichoicequiz';
 @use 'components/items/shortanswer';
 @use 'components/items/slides';
+@use 'components/items/shadow';
 
 // Pages
 @use 'pages/activity';
+@use 'pages/chatagent';
 
 // Themes
 @use 'themes/default';

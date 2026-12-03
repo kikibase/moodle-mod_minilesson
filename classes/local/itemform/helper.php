@@ -24,7 +24,7 @@ namespace mod_minilesson\local\itemform;
  * logic, should go here. Never include this file from your lib.php!
  *
  * @package    mod_minilesson
- * @copyright  COPYRIGHTNOTICE
+ * @copyright  2015 Justin Hunt (poodllsupport@gmail.com)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -52,7 +52,7 @@ class helper
         }
 
         if (!$items = $DB->get_records(constants::M_QTABLE, array('minilesson' => $minilesson->id), $sort)) {
-            print_error("Could not fetch items for ordering");
+            throw new \moodle_exception("Could not fetch items for ordering");
             return;
         }
 
@@ -91,7 +91,7 @@ class helper
         global $CFG, $USER, $DB;
 
         if (!$item = $DB->get_record(constants::M_QTABLE, array('minilesson' => $minilesson->id, 'id' => $itemid))) {
-            print_error("Could not fetch item for duplication");
+            throw new \moodle_exception("Could not fetch item for duplication");
             return;
         }
 
@@ -113,6 +113,7 @@ class helper
                     break;
                 case '(4)':
                     $item->name = \core_text::substr($item->name, 0, -3) . '(5)';
+                    break;
                 case '(5)':
                         $item->name = \core_text::substr($item->name, 0, -3) . '(6)';
                     break;
@@ -126,19 +127,13 @@ class helper
 
         // Insert new record.
         if (!$newitemid = $DB->insert_record(constants::M_QTABLE, $item)) {
-            print_error("Could not duplicate item");
+            throw new \moodle_exception("Could not duplicate item");
             return;
         }
 
         //copy files
         $fs = get_file_storage();
-        $fileareas = [constants::TEXTPROMPT_FILEAREA, constants::MEDIAQUESTION, constants::AUDIOSTORY];
-        for ($i = 1; $i <= constants::MAXANSWERS; $i++) {
-            $fileareas[] = constants::TEXTPROMPT_FILEAREA . $i;
-            $fileareas[] = constants::FILEANSWER . $i;
-             $fileareas[] = constants::FILEANSWER . $i . '_image';
-             $fileareas[] = constants::FILEANSWER . $i . '_audio';
-        }
+        $fileareas = \mod_minilesson\local\itemtype\item::get_item_fileareas($context, (int) $olditemid);
 
         // File record.
         $newfilerecord = new \stdClass();
@@ -165,7 +160,7 @@ class helper
                 }
             }
         }
-        $typelabel = get_string($item->type, constants::M_COMPONENT);
+        $typelabel = utils::get_subitem_name($item->type);
         return [$newitemid,$item->name,$item->type,$typelabel];
     }//end of move item function
 
